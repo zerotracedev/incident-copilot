@@ -4,6 +4,15 @@
   "description": "Multi-agent security incident responder for GitHub repositories",
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=20" },
-  "scripts": { "dev": "node server.js", "test": "node --test test/*.test.mjs" }
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node server.js",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "isomorphic-git": "^1.45.14",
+    "memfs": "^4.80.1"
+  }
 }

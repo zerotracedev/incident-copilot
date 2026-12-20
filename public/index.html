@@ -20,7 +20,7 @@ input[type=text]{flex:1;min-width:260px;background:var(--panel2);border:1px soli
 button{background:var(--green);color:#04110a;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer;font-size:15px}
 button:disabled{opacity:.5;cursor:wait}button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500;padding:6px 10px;font-size:13px}
 .examples{margin-top:10px;color:var(--muted);font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.pipeline{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.pipeline{display:grid;grid-template-columns:repeat(9,1fr);gap:8px}@media(max-width:1100px){.pipeline{grid-template-columns:repeat(3,1fr)}}
 .agent{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;position:relative;min-height:96px;transition:.3s}
 .agent b{display:block;font-size:14px}.agent small{color:var(--muted);font-size:12px;display:block;margin-top:4px}
 .agent .kind{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
@@ -31,11 +31,11 @@ button:disabled{opacity:.5;cursor:wait}button.ghost{background:transparent;color
 .agent.error{border-color:#7f1d1d}.agent.error .st{background:var(--red)}
 @keyframes pulse{50%{opacity:.3}}
 .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
-@media(max-width:900px){.pipeline{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
 h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
 .trace{max-height:330px;overflow:auto;font-family:ui-monospace,monospace;font-size:12.5px}
 .trace div{padding:3px 0;border-bottom:1px dashed #1e2846}.trace .t{color:var(--muted);display:inline-block;width:62px}
-.trace .a{color:var(--violet);display:inline-block;width:150px}.trace .fallback,.trace .retry{color:var(--amber)}.trace .error{color:var(--red)}
+.trace .a{color:var(--violet);display:inline-block;width:150px}.trace .tool{color:#7dd3fc}.trace .tool .a::after{content:' ⚙'}.trace .fallback,.trace .retry{color:var(--amber)}.trace .error{color:var(--red)}
 .risk{display:flex;align-items:center;gap:18px}
 .gauge{width:110px;height:110px;border-radius:50%;display:grid;place-items:center;font-size:30px;font-weight:800;background:conic-gradient(var(--c,#3b4566) calc(var(--v,0)*1%),#222b47 0)}
 .gauge span{background:var(--panel);width:84px;height:84px;border-radius:50%;display:grid;place-items:center}
@@ -50,13 +50,16 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .hidden{display:none}.muted{color:var(--muted)}.err{color:var(--red);margin-top:10px}
 .why{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:13.5px;color:#cdd6ea}@media(max-width:900px){.why{grid-template-columns:1fr}}
 .why div{background:var(--panel2);border-radius:10px;padding:12px}.why b{color:var(--text)}
+.diff{background:#0a0f1d;border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto;max-height:420px;font-size:12.5px;line-height:1.45}.diff .add{color:#86efac}.diff .del{color:#fca5a5}.diff .hunk{color:var(--violet)}.diff .file{color:var(--text);font-weight:700}
+.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700}.ok{background:#0f3d24;color:#86efac}.bad{background:#4c1111;color:#fca5a5}.warn{background:#4a2a0a;color:#fdba74}
+.hist{font-size:12px;color:#fdba74}.bench{display:flex;gap:12px;flex-wrap:wrap}.bench .stat b{color:var(--green)}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 </style>
 </head>
 <body>
 <header>
   <h1>🛡️ Incident <span>Copilot</span></h1>
-  <p class="sub">Paste a public GitHub repository. Six cooperating agents find leaked credentials and vulnerable dependencies, separate real leaks from test fixtures, plan the fix and write the incident report, in about 10 seconds.</p>
+  <p class="sub">Paste a public GitHub repository. Nine cooperating agents find leaked credentials (even ones deleted from the code but still in git history) and vulnerable dependencies, separate real leaks from test fixtures, plan the fix and write the incident report, in about 10 seconds.</p>
 </header>
 <main>
   <section class="card">
@@ -95,7 +98,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 
   <section class="card hidden" id="secretsCard">
     <h2>Leaked credentials <span class="muted" style="font-weight:400;font-size:13px">values are masked; agents only ever see redacted lines</span></h2>
-    <table><thead><tr><th>ID</th><th>Type</th><th>Location</th><th>Masked</th><th>Triage</th><th>Why</th></tr></thead><tbody id="secrets"></tbody></table>
+    <table><thead><tr><th>ID</th><th>Type</th><th>Location</th><th>Masked</th><th>Public since</th><th>Verdict</th><th>Investigator's evidence</th></tr></thead><tbody id="secrets"></tbody></table>
   </section>
 
   <section class="card hidden" id="vulnsCard">
@@ -108,6 +111,12 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
     <div id="plan"></div>
   </section>
 
+  <section class="card hidden" id="patchCard">
+    <h2>Automated fix <span id="verify"></span> <button class="ghost" id="dlpatch">Download .patch</button></h2>
+    <p class="muted" id="patchSummary" style="margin-top:0"></p>
+    <pre class="diff" id="diff"></pre>
+  </section>
+
   <section class="card hidden" id="reportCard">
     <h2>Incident report
       <button class="ghost" id="copy">Copy Markdown</button>
@@ -116,10 +125,16 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
     <div class="report" id="report"></div>
   </section>
 
+  <section class="card" id="benchCard">
+    <h2>Measured, not promised <span class="muted" style="font-weight:400;font-size:13px">labelled benchmark, <span id="benchMeta"></span></span></h2>
+    <table><thead><tr><th>Strategy</th><th>Alerts</th><th>False alarms</th><th>Real leaks missed</th><th>Precision</th><th>Recall</th></tr></thead><tbody id="bench"></tbody></table>
+    <p class="muted" style="margin-bottom:0">Same scanner output for every row. The Investigator removes noise, so the scanner can be aggressive (15 detectors including unquoted config values) without burying real leaks. Reproduce with <code>node bench/run.mjs</code>.</p>
+  </section>
+
   <section class="card">
     <h2>How it works</h2>
     <div class="why">
-      <div><b>Evidence from tools, judgement from LLMs.</b> Recon, Secret Hunter and Dependency Auditor are deterministic (14 detectors, OSV.dev). Triage, Remediation and Reporter are Gemini agents with strict JSON schemas.</div>
+      <div><b>Evidence from tools, judgement from agents.</b> Deterministic agents collect evidence (15 detectors, full git history, OSV.dev). The Investigator is an autonomous Gemini agent that calls tools (read_file, search_code, finding_history) before judging. Fixer writes a real patch and Verifier proves it.</div>
       <div><b>Secrets never reach the model.</b> Every line is redacted before an LLM call; outputs are schema-validated and clamped to known finding IDs, so agents cannot invent findings.</div>
       <div><b>Built to fail safely.</b> Timeouts, exponential backoff on 429/5xx, model fallback, and a rule-based fallback for every LLM step: you always get a report.</div>
     </div>
@@ -130,15 +145,18 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
 <script>
 const AGENTS = [
   ['Recon', 'tool', 'Downloads the repo'],
-  ['Secret Hunter', 'tool', '14 secret detectors'],
+  ['Secret Hunter', 'tool', '15 secret detectors'],
+  ['History Detective', 'tool', 'Scans git history'],
   ['Dependency Auditor', 'tool', 'OSV.dev advisories'],
-  ['Triage', 'LLM', 'Real leak or test value?'],
+  ['Investigator', 'agent', 'Uses tools, decides real vs test'],
   ['Remediation', 'LLM', 'Prioritised fix plan'],
+  ['Fixer', 'tool', 'Writes the patch'],
+  ['Verifier', 'tool', 'Re-scans the fix'],
   ['Reporter', 'LLM', 'Incident report']
 ];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let reportMd = '';
+let reportMd = '', patchText = '';
 
 function drawPipe() {
   $('pipe').innerHTML = AGENTS.map(([n, k, d]) => `<div class="agent" id="ag-${n.replace(/ /g, '')}"><span class="st"></span><span class="kind">${k}</span><b>${n}</b><small>${d}</small></div>`).join('');
@@ -146,11 +164,11 @@ function drawPipe() {
 function setAgent(name, phase, msg) {
   const el = $('ag-' + name.replace(/ /g, ''));
   if (!el) return;
-  if (['start', 'retry'].includes(phase)) el.className = 'agent run';
+  if (['start', 'retry', 'tool'].includes(phase)) el.className = 'agent run';
   if (phase === 'done') el.className = 'agent done';
   if (phase === 'fallback') el.className = 'agent fallback';
   if (phase === 'error') el.className = 'agent error';
-  if (msg && phase !== 'start') el.querySelector('small').textContent = msg.length > 70 ? msg.slice(0, 68) + '…' : msg;
+  if (msg && !['start', 'tool'].includes(phase)) el.querySelector('small').textContent = msg.length > 70 ? msg.slice(0, 68) + '…' : msg;
 }
 function addTrace(e) {
   const d = document.createElement('div');
@@ -173,6 +191,7 @@ function md(src) {
 function renderSecrets(list) {
   $('secretsCard').classList.toggle('hidden', !list.length);
   $('secrets').innerHTML = list.map((f) => `<tr><td>${f.id}</td><td>${esc(f.name)}</td><td><code>${esc(f.source)}:${f.line}</code></td><td><code>${esc(f.masked)}</code></td>
+    <td>${f.history ? `<span class="hist">${esc(f.history.introduced.slice(0, 10))}<br>${f.history.daysExposed} days · ${esc(f.history.commit)}</span>` : '<span class="muted">–</span>'}${f.inHead === false ? '<br><span class="badge warn">deleted from code, still in history</span>' : ''}</td>
     <td>${f.verdict ? `<span class="sev ${f.severity}">${f.severity}</span> <span class="v-${f.verdict}">${f.verdict.replace('_', ' ')}</span>` : `<span class="sev ${f.severity}">${f.severity}</span> <span class="muted">pending…</span>`}</td>
     <td class="muted">${esc(f.reason || '')}</td></tr>`).join('');
 }
@@ -190,15 +209,20 @@ function renderRisk(risk, secrets, vulns) {
   $('stats').innerHTML = `<div class="stat"><b>${real}</b>real leaks</div><div class="stat"><b>${fp}</b>false positives filtered</div><div class="stat"><b>${vulns.length}</b>dependency advisories</div>`;
 }
 
+fetch('/bench.json').then((r) => r.json()).then((b) => {
+  $('benchMeta').textContent = `${b.cases} cases, ${b.realCases} real leaks, average of ${b.runs} runs`;
+  $('bench').innerHTML = b.results.map((r, i) => `<tr${i === b.results.length - 1 ? ' style="font-weight:700"' : ''}><td>${esc(r.strategy)}</td><td>${r.avgAlerts}</td><td>${r.avgFalsePositives}</td><td>${r.avgMissedReal}</td><td>${(r.precision * 100).toFixed(1)}%</td><td>${(r.recall * 100).toFixed(0)}%</td></tr>`).join('');
+}).catch(() => $('benchCard').classList.add('hidden'));
 drawPipe();
 document.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => { $('repo').value = b.dataset.r; $('f').requestSubmit(); });
+$('dlpatch').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([patchText], { type: 'text/x-diff' })); a.download = 'incident-copilot-fix.patch'; a.click(); };
 $('copy').onclick = () => navigator.clipboard.writeText(reportMd);
 $('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([reportMd], { type: 'text/markdown' })); a.download = 'incident-report.md'; a.click(); };
 
 $('f').onsubmit = async (ev) => {
   ev.preventDefault();
   drawPipe(); $('trace').innerHTML = ''; $('err').classList.add('hidden');
-  ['secretsCard', 'vulnsCard', 'planCard', 'reportCard'].forEach((i) => $(i).classList.add('hidden'));
+  ['secretsCard', 'vulnsCard', 'planCard', 'patchCard', 'reportCard'].forEach((i) => $(i).classList.add('hidden'));
   $('headline').textContent = ''; $('exec').textContent = ''; $('score').textContent = '…';
   $('go').disabled = true;
   let secrets = [], vulns = [];
@@ -217,6 +241,15 @@ $('f').onsubmit = async (ev) => {
         if (e.type === 'plan') {
           $('planCard').classList.toggle('hidden', !e.actions.length);
           $('plan').innerHTML = e.actions.map((a) => `<div class="action ${a.priority}"><b>${a.priority} · ${esc(a.title)}</b> <span class="muted">${a.findingIds.join(', ')}</span><ol>${a.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>${a.codeFix ? `<pre>${esc(a.codeFix)}</pre>` : ''}</div>`).join('');
+        }
+        if (e.type === 'patch') {
+          patchText = e.diff;
+          $('patchCard').classList.toggle('hidden', !e.diff);
+          const v = e.verification || {};
+          $('verify').innerHTML = v.error ? '<span class="badge warn">not verified</span>' : (v.stillLeaking === 0 ? `<span class="badge ok">✓ verified: 0 secrets left, advisories ${v.vulnsBefore} → ${v.vulnsAfter}</span>` : `<span class="badge bad">✗ ${v.stillLeaking} still leaking</span>`);
+          const majors = e.bumps.filter((b) => b.major).map((b) => b.pkg);
+          $('patchSummary').textContent = `${e.fixedSecrets.length} secrets moved to environment variables, ${e.bumps.length} packages upgraded` + (majors.length ? ` (major upgrades, test before merging: ${majors.join(', ')})` : '') + (e.manual.length ? `. Manual: ${e.manual.map((m) => m.id + ' ' + m.why).join('; ')}` : '') + '. Removed lines are redacted.';
+          $('diff').innerHTML = esc(e.diff).split('\n').map((l) => `<span class="${l.startsWith('+++') || l.startsWith('---') ? 'file' : l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}">${l}</span>`).join('\n');
         }
         if (e.type === 'report') { reportMd = e.markdown; $('report').innerHTML = md(e.markdown); $('reportCard').classList.remove('hidden'); $('headline').textContent = e.headline; $('exec').textContent = e.executiveSummary; }
         if (e.type === 'error') { $('err').textContent = e.message; $('err').classList.remove('hidden'); document.querySelectorAll('.agent.run').forEach((a) => a.className = 'agent error'); }

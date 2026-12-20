@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-20",
+  "cases": 62,
+  "realCases": 25,
+  "flaggedByScanner": 45,
+  "runs": 3,
+  "results": [
+    {
+      "strategy": "Regex scanner only",
+      "avgAlerts": 45.0,
+      "avgFalsePositives": 20.0,
+      "avgMissedReal": 0.0,
+      "precision": 0.556,
+      "recall": 1.0,
+      "perRunFalsePositives": [
+        20,
+        20,
+        20
+      ]
+    },
+    {
+      "strategy": "Rules (path/placeholder heuristics)",
+      "avgAlerts": 30.0,
+      "avgFalsePositives": 5.0,
+      "avgMissedReal": 0.0,
+      "precision": 0.833,
+      "recall": 1.0,
+      "perRunFalsePositives": [
+        5,
+        5,
+        5
+      ]
+    },
+    {
+      "strategy": "One-shot LLM triage",
+      "avgAlerts": 28.0,
+      "avgFalsePositives": 3.0,
+      "avgMissedReal": 0.0,
+      "precision": 0.893,
+      "recall": 1.0,
+      "perRunFalsePositives": [
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "strategy": "Investigator agent (tools)",
+      "avgAlerts": 25.7,
+      "avgFalsePositives": 0.67,
+      "avgMissedReal": 0.0,
+      "precision": 0.974,
+      "recall": 1.0,
+      "perRunFalsePositives": [
+        0,
+        0,
+        2
+      ]
+    }
+  ]
+}
