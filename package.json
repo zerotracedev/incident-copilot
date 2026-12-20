@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "node server.js",
+    "dev": "node dev-server.js",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {

@@ -53,6 +53,6 @@ Agents work best as narrow specialists with typed inputs and outputs, and the sy
 GitHub App mode (scan every push, open the fix PR automatically), private repos via OAuth, more ecosystems (Go, Maven, Cargo), and Slack/Jira hand-off of the action plan.
 
 ## Try it
-- Live demo: (Vercel URL)
+- Live demo: https://incident-copilot-tau.vercel.app
 - Source: https://github.com/zerotracedev/incident-copilot
 - Demo repo with planted fake leaks: https://github.com/zerotracedev/incident-demo-shop

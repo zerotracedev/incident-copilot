@@ -1,1 +1,6 @@
-{ "functions": { "api/run.js": { "maxDuration": 60 } } }
+{
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "functions": { "api/run.js": { "maxDuration": 60 } }
+}
