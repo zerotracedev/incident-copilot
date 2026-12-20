@@ -4,177 +4,414 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Incident Copilot: multi-agent leak response for GitHub repos</title>
-<meta name="description" content="Paste a public GitHub repo. Five agents find leaked secrets and vulnerable dependencies, triage them, plan the fix and write the incident report.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z' fill='%2322c55e'/></svg>">
+<meta name="description" content="Paste a public GitHub repo. Nine agents find leaked secrets (even in git history), investigate them, write a verified fix and the incident report.">
+<meta property="og:title" content="Incident Copilot">
+<meta property="og:description" content="Nine agents turn a leaky GitHub repo into a verified fix in about 10 seconds.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%2334d399'/><stop offset='1' stop-color='%2306b6d4'/></linearGradient></defs><path d='M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z' fill='url(%23g)'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0b1020;--panel:#121a30;--panel2:#18223d;--line:#26314f;--text:#e6ebf5;--muted:#93a0bd;--green:#22c55e;--amber:#f59e0b;--red:#ef4444;--blue:#60a5fa;--violet:#a78bfa}
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
-a{color:var(--blue)}code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
-header{padding:28px 24px 8px;max-width:1200px;margin:auto}
-h1{margin:0;font-size:28px;letter-spacing:-.02em}h1 span{color:var(--green)}
-.sub{color:var(--muted);margin:6px 0 18px}
-main{max-width:1200px;margin:auto;padding:0 24px 60px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
-form{display:flex;gap:10px;flex-wrap:wrap}
-input[type=text]{flex:1;min-width:260px;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:12px 14px;font-size:15px}
-button{background:var(--green);color:#04110a;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer;font-size:15px}
-button:disabled{opacity:.5;cursor:wait}button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500;padding:6px 10px;font-size:13px}
-.examples{margin-top:10px;color:var(--muted);font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.pipeline{display:grid;grid-template-columns:repeat(9,1fr);gap:8px}@media(max-width:1100px){.pipeline{grid-template-columns:repeat(3,1fr)}}
-.agent{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;position:relative;min-height:96px;transition:.3s}
-.agent b{display:block;font-size:14px}.agent small{color:var(--muted);font-size:12px;display:block;margin-top:4px}
-.agent .kind{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
-.agent .st{position:absolute;top:10px;right:10px;width:10px;height:10px;border-radius:50%;background:#3b4566}
-.agent.run{border-color:var(--blue)}.agent.run .st{background:var(--blue);animation:pulse 1s infinite}
-.agent.done{border-color:#1f6f43}.agent.done .st{background:var(--green)}
-.agent.fallback{border-color:#7a5a12}.agent.fallback .st{background:var(--amber)}
-.agent.error{border-color:#7f1d1d}.agent.error .st{background:var(--red)}
-@keyframes pulse{50%{opacity:.3}}
-.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
-@media(max-width:900px){.grid{grid-template-columns:1fr}}
-h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
-.trace{max-height:330px;overflow:auto;font-family:ui-monospace,monospace;font-size:12.5px}
-.trace div{padding:3px 0;border-bottom:1px dashed #1e2846}.trace .t{color:var(--muted);display:inline-block;width:62px}
-.trace .a{color:var(--violet);display:inline-block;width:150px}.trace .tool{color:#7dd3fc}.trace .tool .a::after{content:' ⚙'}.trace .fallback,.trace .retry{color:var(--amber)}.trace .error{color:var(--red)}
-.risk{display:flex;align-items:center;gap:18px}
-.gauge{width:110px;height:110px;border-radius:50%;display:grid;place-items:center;font-size:30px;font-weight:800;background:conic-gradient(var(--c,#3b4566) calc(var(--v,0)*1%),#222b47 0)}
-.gauge span{background:var(--panel);width:84px;height:84px;border-radius:50%;display:grid;place-items:center}
-.stats{display:flex;gap:14px;flex-wrap:wrap}.stat{background:var(--panel2);border-radius:10px;padding:8px 12px}.stat b{font-size:20px;display:block}
-table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:500}
-.sev{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px}
-.CRITICAL{background:#4c1111;color:#fca5a5}.HIGH{background:#4a2a0a;color:#fdba74}.MEDIUM{background:#3d3a0c;color:#fde047}.LOW{background:#1d2b47;color:#93c5fd}
-.v-real{color:var(--red);font-weight:700}.v-likely_test,.v-example{color:var(--muted)}
-.action{border-left:3px solid var(--line);padding:6px 0 6px 12px;margin-bottom:12px}.action.P0{border-color:var(--red)}.action.P1{border-color:var(--amber)}.action.P2{border-color:var(--blue)}
-.action ol{margin:6px 0 0;padding-left:18px;color:#cdd6ea}.action pre{background:#0a0f1d;border:1px solid var(--line);padding:8px;border-radius:8px;overflow:auto;white-space:pre-wrap}
-.report{line-height:1.6}.report h1{font-size:20px}.report h2{font-size:16px;margin-top:18px}.report code{background:#0a0f1d;padding:1px 5px;border-radius:4px}
-.hidden{display:none}.muted{color:var(--muted)}.err{color:var(--red);margin-top:10px}
-.why{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:13.5px;color:#cdd6ea}@media(max-width:900px){.why{grid-template-columns:1fr}}
-.why div{background:var(--panel2);border-radius:10px;padding:12px}.why b{color:var(--text)}
-.diff{background:#0a0f1d;border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto;max-height:420px;font-size:12.5px;line-height:1.45}.diff .add{color:#86efac}.diff .del{color:#fca5a5}.diff .hunk{color:var(--violet)}.diff .file{color:var(--text);font-weight:700}
-.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700}.ok{background:#0f3d24;color:#86efac}.bad{background:#4c1111;color:#fca5a5}.warn{background:#4a2a0a;color:#fdba74}
-.hist{font-size:12px;color:#fdba74}.bench{display:flex;gap:12px;flex-wrap:wrap}.bench .stat b{color:var(--green)}
-footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
+:root{
+  --bg:#05070f;--bg2:#0a0e1c;--glass:rgba(17,24,45,.62);--glass2:rgba(23,32,60,.55);--line:rgba(148,163,209,.14);--line2:rgba(148,163,209,.24);
+  --text:#eef2ff;--muted:#8b97b8;--dim:#5d6888;
+  --em:#34d399;--cy:#22d3ee;--vi:#a78bfa;--am:#fbbf24;--rd:#f87171;--bl:#60a5fa;--pk:#f472b6;
+  --r:18px;
+}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{font:15px/1.55 Inter,system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+a{color:var(--cy);text-decoration:none}a:hover{text-decoration:underline}
+.bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+   radial-gradient(900px 520px at 12% -8%,rgba(52,211,153,.16),transparent 60%),
+   radial-gradient(800px 600px at 95% 0%,rgba(167,139,250,.16),transparent 60%),
+   radial-gradient(700px 500px at 50% 110%,rgba(34,211,238,.10),transparent 60%),var(--bg)}
+.bgfx:after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(148,163,209,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,209,.05) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse at 50% 0%,#000 20%,transparent 75%)}
+.wrap{max-width:1240px;margin:auto;padding:0 28px}
+nav{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.02em;font-size:18px}
+.logo svg{filter:drop-shadow(0 0 12px rgba(52,211,153,.5))}
+nav .links{display:flex;gap:22px;font-size:14px}nav .links a{color:var(--muted)}nav .links a:hover{color:var(--text);text-decoration:none}
+.gh{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);padding:7px 13px;border-radius:999px;color:var(--text)!important}
+
+/* hero */
+.hero{padding:56px 0 34px;text-align:center}
+.pill{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#c7f9e5;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);padding:6px 12px;border-radius:999px;margin-bottom:22px}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--em);box-shadow:0 0 10px var(--em);animation:blink 1.6s infinite}
+h1{font-size:clamp(36px,5.6vw,64px);line-height:1.04;letter-spacing:-.045em;font-weight:800;max-width:980px;margin:0 auto}
+.grad{background:linear-gradient(92deg,#6ee7b7 0%,#22d3ee 45%,#a78bfa 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{color:var(--muted);font-size:18px;max-width:720px;margin:20px auto 34px}
+.search{max-width:820px;margin:auto;position:relative}
+.search:before{content:"";position:absolute;inset:-1px;border-radius:20px;padding:1px;background:linear-gradient(90deg,rgba(52,211,153,.7),rgba(34,211,238,.5),rgba(167,139,250,.7));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.8}
+.search form{display:flex;gap:8px;background:rgba(10,14,28,.85);border-radius:20px;padding:8px;box-shadow:0 20px 80px -20px rgba(52,211,153,.35),0 0 0 1px rgba(255,255,255,.02) inset;backdrop-filter:blur(14px)}
+.search .ico{display:grid;place-items:center;padding-left:12px;color:var(--dim)}
+.search input{flex:1;background:transparent;border:0;outline:0;color:var(--text);font:500 16px "JetBrains Mono",monospace;padding:14px 6px;min-width:0}
+.search input::placeholder{color:var(--dim)}
+.btn{border:0;cursor:pointer;font:700 15px Inter,sans-serif;color:#03130c;background:linear-gradient(135deg,#6ee7b7,#22d3ee);padding:0 22px;border-radius:14px;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;transition:transform .15s,box-shadow .15s;box-shadow:0 8px 30px -8px rgba(34,211,238,.6)}
+.btn:hover{transform:translateY(-1px);box-shadow:0 12px 36px -8px rgba(34,211,238,.8)}
+.btn:disabled{opacity:.65;cursor:wait;transform:none}
+.btn .spin{display:none;width:15px;height:15px;border:2px solid rgba(3,19,12,.3);border-top-color:#03130c;border-radius:50%;animation:spin .8s linear infinite}
+.btn:disabled .spin{display:inline-block}
+.examples{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px;font-size:13px;color:var(--dim)}
+.chip{border:1px solid var(--line2);background:rgba(17,24,45,.5);color:#c8d1ec;padding:6px 12px;border-radius:999px;cursor:pointer;font:500 12.5px Inter;transition:.15s}
+.chip:hover{border-color:rgba(52,211,153,.6);color:#fff;background:rgba(52,211,153,.08)}
+.chip b{color:var(--em);font-weight:600}
+.trust{display:flex;gap:28px;justify-content:center;flex-wrap:wrap;margin-top:34px;color:var(--muted);font-size:13px}
+.trust span{display:flex;align-items:center;gap:8px}.trust svg{color:var(--em)}
+.err{max-width:820px;margin:14px auto 0;background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.35);color:#fecaca;padding:10px 14px;border-radius:12px;font-size:14px}
+
+/* panels */
+.panel{background:var(--glass);border:1px solid var(--line);border-radius:var(--r);backdrop-filter:blur(16px);box-shadow:0 30px 80px -40px rgba(0,0,0,.8)}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.ph h3{font-size:13px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:10px}
+.ph h3 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.live .ph h3 .dot{background:var(--em);box-shadow:0 0 10px var(--em);animation:blink 1.2s infinite}
+section.run{margin-top:30px;display:none}
+section.run.on{display:block;animation:rise .5s ease}
+
+/* agent graph */
+.mission{display:grid;grid-template-columns:1.55fr 1fr;gap:18px}
+.graph{padding:22px 22px 18px;position:relative}
+.lanes{display:grid;grid-template-columns:1.15fr .9fr 1.15fr .8fr;gap:30px;position:relative;z-index:1}
+.lane h4{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 10px;font-weight:600}
+.node{position:relative;background:#0f1629;border:1px solid var(--line);border-radius:14px;padding:11px 12px 11px 46px;margin-bottom:10px;min-height:58px;transition:border-color .3s,box-shadow .3s,background .3s}
+.node .ic{position:absolute;left:11px;top:12px;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(148,163,209,.1);color:var(--muted);transition:.3s}
+.node b{display:inline;font-size:13.5px;font-weight:600;letter-spacing:-.01em}
+.node small{display:block;font-size:11.5px;color:var(--muted);line-height:1.35;margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.node .kind{display:inline-block;margin-left:6px;vertical-align:2px;font:600 9px Inter;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);border:1px solid var(--line2);padding:1px 5px;border-radius:5px}
+.node.agent .kind{color:#d8ccff;border-color:rgba(167,139,250,.5)}.node .kind.llm{color:#fdba74;border-color:rgba(251,146,60,.4)}
+.node.run{border-color:rgba(34,211,238,.6);box-shadow:0 0 0 1px rgba(34,211,238,.25),0 0 30px -6px rgba(34,211,238,.55);background:rgba(20,40,64,.6)}
+.node.run .ic{background:rgba(34,211,238,.18);color:var(--cy);animation:pulse 1.1s infinite}
+.node.done{border-color:rgba(52,211,153,.45)}
+.node.done .ic{background:rgba(52,211,153,.16);color:var(--em)}
+.node.fallback{border-color:rgba(251,191,36,.5)}.node.fallback .ic{background:rgba(251,191,36,.16);color:var(--am)}
+.node.error{border-color:rgba(248,113,113,.5)}.node.error .ic{background:rgba(248,113,113,.16);color:var(--rd)}
+.node.big{min-height:136px;background-color:#141a33;border-color:rgba(167,139,250,.35);background:linear-gradient(160deg,rgba(167,139,250,.12),rgba(23,32,60,.55))}
+.node.big.run{border-color:rgba(167,139,250,.8);box-shadow:0 0 40px -6px rgba(167,139,250,.6)}
+.node.big .tools{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.node.big .tools span{font:500 10.5px "JetBrains Mono";padding:3px 7px;border-radius:6px;background:rgba(167,139,250,.12);color:#d8ccff;border:1px solid rgba(167,139,250,.25);transition:.2s}
+.node.big .tools span.hit{background:rgba(167,139,250,.45);color:#fff;box-shadow:0 0 14px rgba(167,139,250,.7)}
+svg.edges{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+svg.edges path{fill:none;stroke:rgba(148,163,209,.16);stroke-width:1.5}
+svg.edges path.on{stroke:url(#eg);stroke-width:2;stroke-dasharray:6 6;animation:flow 1s linear infinite}
+.progress{height:3px;background:rgba(148,163,209,.1);border-radius:3px;margin-top:6px;overflow:hidden}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--em),var(--cy),var(--vi));transition:width .5s ease}
+
+/* trace */
+.trace{height:430px;overflow:auto;padding:12px 16px;font:12.5px/1.6 "JetBrains Mono",monospace}
+.trace .row{display:grid;grid-template-columns:44px 1fr;gap:10px;padding:5px 0;border-bottom:1px dashed rgba(148,163,209,.08);animation:fade .35s ease}
+.trace .t{color:var(--dim)}
+.trace .ag{font-weight:600;margin-right:6px}
+.trace .msg{color:#c7d0ea;word-break:break-word}
+.trace .row.tool .msg{color:#d8ccff}.trace .row.tool .ag:after{content:" ⚙";color:var(--vi)}
+.trace .row.retry .msg,.trace .row.fallback .msg{color:var(--am)}.trace .row.error .msg{color:var(--rd)}
+.trace .row.done .msg:before{content:"✓ ";color:var(--em)}
+.trace .empty{color:var(--dim);padding:40px 10px;text-align:center;font-family:Inter}
+
+/* kpis */
+.kpis{display:grid;grid-template-columns:1.25fr repeat(4,1fr);gap:18px;margin-top:18px}
+.kpi{padding:18px 20px;position:relative;overflow:hidden}
+.kpi .lab{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-weight:600}
+.kpi .val{font-size:38px;font-weight:800;letter-spacing:-.04em;margin-top:6px;line-height:1}
+.kpi .sub{font-size:12.5px;color:var(--muted);margin-top:8px}
+.kpi.risk{display:flex;align-items:center;gap:18px}
+.ring{width:104px;height:104px;flex:none;position:relative}
+.ring svg{transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:9}
+.ring .bgc{stroke:rgba(148,163,209,.12)}
+.ring .fg{stroke:url(#rg);stroke-linecap:round;transition:stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1)}
+.ring .num{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;font-weight:800;letter-spacing:-.04em}
+.kpi .val.em{color:var(--em)}.kpi .val.rd{color:var(--rd)}.kpi .val.am{color:var(--am)}.kpi .val.cy{color:var(--cy)}
+.headline{margin-top:18px;padding:18px 22px;display:none}
+.headline.on{display:block}
+.headline b{font-size:18px;letter-spacing:-.02em}
+.headline p{color:var(--muted);margin-top:4px}
+
+/* tabs */
+.tabs{display:flex;gap:4px;padding:8px;border-bottom:1px solid var(--line);overflow:auto}
+.tab{background:transparent;border:0;color:var(--muted);font:600 13.5px Inter;padding:9px 14px;border-radius:10px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:8px}
+.tab:hover{color:var(--text);background:rgba(148,163,209,.07)}
+.tab.on{color:var(--text);background:rgba(148,163,209,.12)}
+.tab .n{font:600 11px "JetBrains Mono";padding:1px 7px;border-radius:999px;background:rgba(148,163,209,.15);color:#cfd7f0}
+.pane{display:none;padding:6px 20px 20px}.pane.on{display:block;animation:fade .3s}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--dim);font-weight:600;padding:14px 8px 10px;border-bottom:1px solid var(--line)}
+td{padding:12px 8px;border-bottom:1px solid rgba(148,163,209,.08);vertical-align:top}
+tr.real td{background:linear-gradient(90deg,rgba(248,113,113,.07),transparent 60%)}
+td code{font-size:12.5px;color:#cfe3ff}
+.sev{display:inline-block;font:700 10.5px Inter;letter-spacing:.06em;padding:3px 8px;border-radius:6px}
+.CRITICAL{background:rgba(248,113,113,.16);color:#fca5a5;border:1px solid rgba(248,113,113,.35)}
+.HIGH{background:rgba(251,146,60,.14);color:#fdba74;border:1px solid rgba(251,146,60,.35)}
+.MEDIUM{background:rgba(250,204,21,.12);color:#fde68a;border:1px solid rgba(250,204,21,.3)}
+.LOW{background:rgba(96,165,250,.12);color:#bfdbfe;border:1px solid rgba(96,165,250,.3)}
+.verd{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px;margin-top:6px}
+.verd:before{content:"";width:7px;height:7px;border-radius:50%}
+.verd.real{color:#fca5a5}.verd.real:before{background:var(--rd);box-shadow:0 0 8px var(--rd)}
+.verd.likely_test,.verd.example{color:var(--muted)}.verd.likely_test:before,.verd.example:before{background:var(--dim)}
+.verd.pending{color:var(--dim)}.verd.pending:before{background:var(--dim);animation:blink 1s infinite}
+.why{color:var(--muted);font-size:13px;max-width:380px}
+.hist{font:500 12px "JetBrains Mono";color:#fcd34d}
+.ghost-badge{display:inline-block;margin-top:6px;font:600 11px Inter;color:#fde68a;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.35);padding:3px 8px;border-radius:999px}
+.timeline{position:relative;margin:18px 4px 6px;padding-left:22px}
+.timeline:before{content:"";position:absolute;left:6px;top:4px;bottom:4px;width:2px;background:linear-gradient(var(--am),var(--rd))}
+.ev{position:relative;padding:0 0 14px}
+.ev:before{content:"";position:absolute;left:-21px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--am)}
+.ev.gone:before{border-color:var(--rd);background:var(--rd)}
+.ev b{font-size:13.5px}.ev p{color:var(--muted);font-size:12.5px}
+.action{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:14px;background:rgba(10,14,28,.4);position:relative;overflow:hidden}
+.action:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px}
+.action.P0:before{background:var(--rd)}.action.P1:before{background:var(--am)}.action.P2:before{background:var(--bl)}
+.action .pri{font:700 11px "JetBrains Mono";padding:2px 7px;border-radius:6px;margin-right:8px}
+.action.P0 .pri{background:rgba(248,113,113,.16);color:#fca5a5}.action.P1 .pri{background:rgba(251,191,36,.15);color:#fde68a}.action.P2 .pri{background:rgba(96,165,250,.15);color:#bfdbfe}
+.action ol{margin:10px 0 0;padding-left:20px;color:#cfd7f0;font-size:13.5px}.action li{margin:3px 0}
+.action .ids{color:var(--dim);font:12px "JetBrains Mono"}
+pre.code{background:#060912;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px;overflow:auto;white-space:pre-wrap;font-size:12.5px;color:#cfe3ff}
+.verify{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:16px 0 12px}
+.vbadge{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;padding:9px 14px;border-radius:12px}
+.vbadge.ok{background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.45);color:#a7f3d0;box-shadow:0 0 30px -8px rgba(52,211,153,.6)}
+.vbadge.bad{background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.45);color:#fecaca}
+.mini{display:flex;gap:10px;flex-wrap:wrap}
+.mini span{font-size:12.5px;color:var(--muted);background:rgba(148,163,209,.08);border:1px solid var(--line);padding:6px 10px;border-radius:10px}
+.mini b{color:var(--text)}
+.diff{background:#060912;border:1px solid var(--line);border-radius:12px;padding:12px 0;max-height:480px;overflow:auto;font:12.5px/1.6 "JetBrains Mono",monospace}
+.diff span{display:block;padding:0 14px;white-space:pre}
+.diff .add{background:rgba(52,211,153,.09);color:#a7f3d0}.diff .del{background:rgba(248,113,113,.08);color:#fecaca}
+.diff .hunk{color:var(--vi);background:rgba(167,139,250,.06)}.diff .file{color:#fff;font-weight:600;background:rgba(148,163,209,.06)}
+.tbtn{background:rgba(148,163,209,.08);border:1px solid var(--line2);color:var(--text);font:600 12.5px Inter;padding:7px 12px;border-radius:10px;cursor:pointer}
+.tbtn:hover{border-color:rgba(52,211,153,.5)}
+.report{max-width:860px;line-height:1.7;color:#d6ddf2;padding-top:8px}
+.report h1{font-size:24px;letter-spacing:-.03em;margin:14px 0 8px;line-height:1.2}
+.report h2{font-size:17px;margin:22px 0 6px;color:#fff}.report h3,.report h4{font-size:15px;margin:16px 0 4px}
+.report p{margin:6px 0}.report ul,.report ol{padding-left:22px;margin:6px 0}.report code{background:rgba(148,163,209,.12);padding:1px 6px;border-radius:5px;font-size:12.5px}
+.muted{color:var(--muted)}.dim{color:var(--dim)}
+
+/* lower sections */
+.sec{margin-top:90px}
+.eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--em);font-weight:700}
+.sec h2{font-size:clamp(26px,3.4vw,40px);letter-spacing:-.035em;line-height:1.1;margin:10px 0 12px;font-weight:800}
+.sec .lead{color:var(--muted);max-width:720px;font-size:16px}
+.bench{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;margin-top:28px}
+.bars{padding:22px}
+.bar{display:grid;grid-template-columns:200px 1fr 56px;gap:14px;align-items:center;margin:14px 0}
+.bar .nm{font-size:13.5px;color:#cfd7f0}.bar.best .nm{color:#fff;font-weight:700}
+.bar .tr{height:14px;border-radius:7px;background:rgba(148,163,209,.08);overflow:hidden}
+.bar .fl{height:100%;border-radius:7px;background:linear-gradient(90deg,#f87171,#fb923c);width:0;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.bar.best .fl{background:linear-gradient(90deg,#34d399,#22d3ee);box-shadow:0 0 20px rgba(52,211,153,.6)}
+.bar .v{font:700 14px "JetBrains Mono";text-align:right}
+.big3{padding:22px;display:grid;gap:14px}
+.big3 div{padding:16px;border-radius:14px;background:rgba(10,14,28,.45);border:1px solid var(--line)}
+.big3 b{font-size:34px;letter-spacing:-.04em;font-weight:800;display:block;line-height:1}
+.big3 span{color:var(--muted);font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:28px}
+.card{padding:22px}
+.card .ci{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;margin-bottom:14px;background:linear-gradient(135deg,rgba(52,211,153,.2),rgba(34,211,238,.15));color:var(--em);border:1px solid rgba(52,211,153,.3)}
+.card h3{font-size:17px;letter-spacing:-.02em;margin-bottom:6px}
+.card p{color:var(--muted);font-size:14px}
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:28px}
+.step{padding:18px}
+.step .no{font:700 12px "JetBrains Mono";color:var(--em)}
+.step h4{font-size:15px;margin:6px 0 4px}.step p{color:var(--muted);font-size:13.5px}
+footer{margin:100px 0 40px;padding-top:26px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:var(--dim);font-size:13px;flex-wrap:wrap;gap:10px}
+
+@keyframes blink{50%{opacity:.35}}@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(34,211,238,.5)}50%{box-shadow:0 0 0 6px rgba(34,211,238,0)}}
+@keyframes flow{to{stroke-dashoffset:-24}}@keyframes fade{from{opacity:0;transform:translateY(3px)}}@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+@media(max-width:1060px){.mission,.bench{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.kpi.risk{grid-column:span 2}.lanes{grid-template-columns:1fr 1fr}.cards,.flow{grid-template-columns:1fr 1fr}svg.edges{display:none}}
+@media(max-width:640px){.cards,.flow,.lanes{grid-template-columns:1fr}.bar{grid-template-columns:110px 1fr 44px}nav .links a:not(.gh){display:none}.search form{flex-wrap:wrap}.btn{width:100%;justify-content:center;padding:13px}}
 </style>
 </head>
 <body>
-<header>
-  <h1>🛡️ Incident <span>Copilot</span></h1>
-  <p class="sub">Paste a public GitHub repository. Nine cooperating agents find leaked credentials (even ones deleted from the code but still in git history) and vulnerable dependencies, separate real leaks from test fixtures, plan the fix and write the incident report, in about 10 seconds.</p>
-</header>
-<main>
-  <section class="card">
-    <form id="f">
-      <input id="repo" type="text" placeholder="https://github.com/owner/repo" autocomplete="off" required>
-      <button id="go">Run incident response</button>
-    </form>
-    <div class="examples">Try:
-      <button class="ghost" data-r="https://github.com/zerotracedev/incident-demo-shop">incident-demo-shop (planted leaks)</button>
-      <button class="ghost" data-r="https://github.com/OWASP/NodeGoat">OWASP/NodeGoat</button>
-      <button class="ghost" data-r="https://github.com/appsecco/dvna">appsecco/dvna</button>
+<div class="bgfx"></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <linearGradient id="eg" x1="0" x2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#a78bfa"/></linearGradient>
+  <linearGradient id="rg" x1="0" x2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f87171"/></linearGradient>
+</defs></svg>
+
+<div class="wrap">
+  <nav>
+    <div class="logo">
+      <svg width="28" height="28" viewBox="0 0 32 32"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6ee7b7"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z" fill="url(#lg)"/><path d="m11 16 3.5 3.5L21.5 12" stroke="#03130c" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Incident Copilot
     </div>
-    <div id="err" class="err hidden"></div>
-  </section>
+    <div class="links">
+      <a href="#how">How it works</a><a href="#bench">Benchmark</a><a href="#guardrails">Guardrails</a>
+      <a class="gh" href="https://github.com/zerotracedev/incident-copilot" target="_blank" rel="noopener"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.83-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.08-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>Source</a>
+    </div>
+  </nav>
 
-  <section class="card">
-    <h2>Agent pipeline</h2>
-    <div class="pipeline" id="pipe"></div>
-  </section>
+  <header class="hero">
+    <div class="pill"><i></i>9 agents · git-history aware · verified fixes</div>
+    <h1>Your repo leaked a secret.<br><span class="grad">Nine agents handle the incident.</span></h1>
+    <p class="lede">Paste a public GitHub repository. Incident Copilot finds leaked credentials, even ones deleted from the code but still in git history, investigates each one, writes the fix, proves it works, and hands you the incident report.</p>
+    <div class="search">
+      <form id="f">
+        <div class="ico"><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.83-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.08-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg></div>
+        <input id="repo" type="text" placeholder="github.com/owner/repo" autocomplete="off" spellcheck="false" required>
+        <button class="btn" id="go"><span class="spin"></span><span id="golabel">Run incident response</span> <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </form>
+    </div>
+    <div class="examples">Try
+      <button class="chip" data-r="https://github.com/zerotracedev/incident-demo-shop"><b>●</b> demo-shop · planted leaks</button>
+      <button class="chip" data-r="https://github.com/OWASP/NodeGoat">OWASP/NodeGoat</button>
+      <button class="chip" data-r="https://github.com/appsecco/dvna">appsecco/dvna</button>
+    </div>
+    <div id="err" class="err" hidden></div>
+    <div class="trust">
+      <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Secrets never sent to the LLM</span>
+      <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>97% fewer false alarms, 0 missed</span>
+      <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Every fix re-verified</span>
+    </div>
+  </header>
 
-  <div class="grid">
-    <section class="card">
-      <h2>Live agent trace</h2>
-      <div class="trace" id="trace"><div class="muted">Waiting for a run…</div></div>
-    </section>
-    <section class="card">
-      <h2>Risk</h2>
-      <div class="risk">
-        <div class="gauge" id="gauge"><span id="score">–</span></div>
-        <div class="stats" id="stats"><div class="muted">No run yet.</div></div>
+  <section class="run" id="run">
+    <div class="mission">
+      <div class="panel" id="graphPanel">
+        <div class="ph"><h3><span class="dot"></span>Agent mission control</h3><span class="dim mono" id="elapsed" style="font-size:12px">0.0s</span></div>
+        <div class="graph">
+          <svg class="edges" id="edges"></svg>
+          <div class="lanes" id="lanes"></div>
+          <div class="progress"><i id="prog"></i></div>
+        </div>
       </div>
-      <p id="headline" style="font-weight:700;margin:14px 0 4px"></p>
-      <p id="exec" class="muted" style="margin:0"></p>
-    </section>
-  </div>
+      <div class="panel" id="tracePanel">
+        <div class="ph"><h3><span class="dot"></span>Live agent trace</h3><span class="dim" style="font-size:12px">tool calls · retries · fallbacks</span></div>
+        <div class="trace" id="trace"><div class="empty">Waiting for a run…</div></div>
+      </div>
+    </div>
 
-  <section class="card hidden" id="secretsCard">
-    <h2>Leaked credentials <span class="muted" style="font-weight:400;font-size:13px">values are masked; agents only ever see redacted lines</span></h2>
-    <table><thead><tr><th>ID</th><th>Type</th><th>Location</th><th>Masked</th><th>Public since</th><th>Verdict</th><th>Investigator's evidence</th></tr></thead><tbody id="secrets"></tbody></table>
-  </section>
+    <div class="kpis">
+      <div class="panel kpi risk">
+        <div class="ring"><svg width="104" height="104" viewBox="0 0 104 104"><circle class="bgc" cx="52" cy="52" r="44"/><circle class="fg" id="ringfg" cx="52" cy="52" r="44" stroke-dasharray="276.5" stroke-dashoffset="276.5"/></svg><div class="num" id="score">–</div></div>
+        <div><div class="lab">Risk score</div><div class="sub" id="riskTxt">Calculating…</div></div>
+      </div>
+      <div class="panel kpi"><div class="lab">Real leaks</div><div class="val rd" id="kReal">–</div><div class="sub" id="kRealSub">confirmed by the Investigator</div></div>
+      <div class="panel kpi"><div class="lab">Noise removed</div><div class="val em" id="kNoise">–</div><div class="sub">test fixtures & docs examples</div></div>
+      <div class="panel kpi"><div class="lab">Longest exposure</div><div class="val am" id="kDays">–</div><div class="sub" id="kDaysSub">days public in git history</div></div>
+      <div class="panel kpi"><div class="lab">Advisories</div><div class="val cy" id="kAdv">–</div><div class="sub" id="kAdvSub">before → after verified fix</div></div>
+    </div>
 
-  <section class="card hidden" id="vulnsCard">
-    <h2>Vulnerable dependencies <span class="muted" style="font-weight:400;font-size:13px">from OSV.dev</span></h2>
-    <table><thead><tr><th>ID</th><th>Package</th><th>Advisory</th><th>Severity</th><th>Fixed in</th><th>Summary</th></tr></thead><tbody id="vulns"></tbody></table>
-  </section>
+    <div class="panel headline" id="headline"><b id="hl"></b><p id="exec"></p></div>
 
-  <section class="card hidden" id="planCard">
-    <h2>Action plan</h2>
-    <div id="plan"></div>
-  </section>
-
-  <section class="card hidden" id="patchCard">
-    <h2>Automated fix <span id="verify"></span> <button class="ghost" id="dlpatch">Download .patch</button></h2>
-    <p class="muted" id="patchSummary" style="margin-top:0"></p>
-    <pre class="diff" id="diff"></pre>
-  </section>
-
-  <section class="card hidden" id="reportCard">
-    <h2>Incident report
-      <button class="ghost" id="copy">Copy Markdown</button>
-      <button class="ghost" id="dl">Download .md</button>
-    </h2>
-    <div class="report" id="report"></div>
-  </section>
-
-  <section class="card" id="benchCard">
-    <h2>Measured, not promised <span class="muted" style="font-weight:400;font-size:13px">labelled benchmark, <span id="benchMeta"></span></span></h2>
-    <table><thead><tr><th>Strategy</th><th>Alerts</th><th>False alarms</th><th>Real leaks missed</th><th>Precision</th><th>Recall</th></tr></thead><tbody id="bench"></tbody></table>
-    <p class="muted" style="margin-bottom:0">Same scanner output for every row. The Investigator removes noise, so the scanner can be aggressive (15 detectors including unquoted config values) without burying real leaks. Reproduce with <code>node bench/run.mjs</code>.</p>
-  </section>
-
-  <section class="card">
-    <h2>How it works</h2>
-    <div class="why">
-      <div><b>Evidence from tools, judgement from agents.</b> Deterministic agents collect evidence (15 detectors, full git history, OSV.dev). The Investigator is an autonomous Gemini agent that calls tools (read_file, search_code, finding_history) before judging. Fixer writes a real patch and Verifier proves it.</div>
-      <div><b>Secrets never reach the model.</b> Every line is redacted before an LLM call; outputs are schema-validated and clamped to known finding IDs, so agents cannot invent findings.</div>
-      <div><b>Built to fail safely.</b> Timeouts, exponential backoff on 429/5xx, model fallback, and a rule-based fallback for every LLM step: you always get a report.</div>
+    <div class="panel" style="margin-top:18px">
+      <div class="tabs" id="tabs">
+        <button class="tab on" data-p="leaks">Leaked credentials <span class="n" id="nLeaks">0</span></button>
+        <button class="tab" data-p="history">History timeline <span class="n" id="nHist">0</span></button>
+        <button class="tab" data-p="deps">Dependencies <span class="n" id="nDeps">0</span></button>
+        <button class="tab" data-p="fix">Verified fix <span class="n" id="nFix">–</span></button>
+        <button class="tab" data-p="plan">Action plan <span class="n" id="nPlan">0</span></button>
+        <button class="tab" data-p="report">Incident report</button>
+      </div>
+      <div class="pane on" id="p-leaks"><table><thead><tr><th>ID</th><th>Finding</th><th>Masked value</th><th>Public since</th><th>Verdict</th><th>Investigator's evidence</th></tr></thead><tbody id="secrets"></tbody></table><p class="dim" id="noLeaks" style="padding:16px 8px" hidden>No candidate secrets found.</p></div>
+      <div class="pane" id="p-history"><p class="muted" style="margin-top:12px">When each secret first became public. Deleting a file doesn't un-leak it: anyone can still read it in the git history until the credential is rotated.</p><div class="timeline" id="timeline"></div></div>
+      <div class="pane" id="p-deps"><table><thead><tr><th>ID</th><th>Package</th><th>Advisory</th><th>Severity</th><th>Fixed in</th><th>Summary</th></tr></thead><tbody id="vulns"></tbody></table></div>
+      <div class="pane" id="p-fix">
+        <div class="verify"><span id="vbadge"></span><div class="mini" id="fixMini"></div><span style="flex:1"></span><button class="tbtn" id="dlpatch">Download .patch</button></div>
+        <p class="dim" id="fixNote" style="font-size:12.5px;margin-bottom:10px"></p>
+        <div class="diff" id="diff"></div>
+      </div>
+      <div class="pane" id="p-plan"><div id="plan"></div></div>
+      <div class="pane" id="p-report"><div style="display:flex;gap:8px;margin:14px 0 0"><button class="tbtn" id="copy">Copy Markdown</button><button class="tbtn" id="dl">Download .md</button></div><div class="report" id="report"><p class="dim">The Reporter agent writes this at the end of the run.</p></div></div>
     </div>
   </section>
-</main>
-<footer>Incident Copilot · Zyrelyx Global AI Hackathon 2026 · <a href="https://github.com/zerotracedev/incident-copilot">source</a></footer>
+
+  <section class="sec" id="how">
+    <div class="eyebrow">How it works</div>
+    <h2>Tools gather evidence. Agents judge.<br>The fix proves itself.</h2>
+    <p class="lead">Deterministic agents do what code does best: detect, clone, query. Gemini agents do what needs judgement. Every claim in the report is backed by a measurement.</p>
+    <div class="flow">
+      <div class="panel step"><div class="no">01 · EVIDENCE</div><h4>Recon, Secret Hunter, History Detective, Dependency Auditor</h4><p>15 detectors over the code and every file version in recent history, plus OSV.dev advisories. Raw values go into a server-side vault.</p></div>
+      <div class="panel step"><div class="no">02 · JUDGEMENT</div><h4>Investigator (autonomous agent)</h4><p>Gemini with function calling decides what to inspect (<code>read_file</code>, <code>search_code</code>, <code>finding_history</code>), then rules each finding real, test or example.</p></div>
+      <div class="panel step"><div class="no">03 · ACTION</div><h4>Remediation, Fixer, Verifier</h4><p>A P0–P2 plan, a real patch (env-var lookups, <code>.env.example</code>, fixed versions), then a re-scan and OSV re-query of the patched code.</p></div>
+      <div class="panel step"><div class="no">04 · REPORT</div><h4>Reporter</h4><p>An incident report with timeline, verified numbers and prevention steps, plus a two-sentence summary for managers.</p></div>
+    </div>
+  </section>
+
+  <section class="sec" id="bench">
+    <div class="eyebrow">Benchmark</div>
+    <h2>Measured, not promised.</h2>
+    <p class="lead" id="benchLead">Labelled benchmark of real-world-style lines: real leaks mixed with test fixtures, docs examples, mocks and local-dev values. Same scanner output for every strategy.</p>
+    <div class="bench">
+      <div class="panel bars"><div class="ph" style="padding:0 0 10px;border:0"><h3>False alarms (lower is better)</h3></div><div id="bars"></div></div>
+      <div class="panel big3" id="big3"></div>
+    </div>
+  </section>
+
+  <section class="sec" id="guardrails">
+    <div class="eyebrow">Guardrails</div>
+    <h2>Built for the day things go wrong.</h2>
+    <div class="cards">
+      <div class="panel card"><div class="ci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><h3>Secrets never reach the model</h3><p>Raw values stay in a server-side vault. Agents and tools only ever see masked values and redacted lines, and so does the diff you download. Tests enforce it.</p></div>
+      <div class="panel card"><div class="ci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div><h3>Agents can't make things up</h3><p>Typed function calls and JSON schemas. Enums are clamped, unknown finding IDs are dropped, and a missing verdict falls back to rules.</p></div>
+      <div class="panel card"><div class="ci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div><h3>Always finishes</h3><p>Timeouts, backoff with jitter on 429/5xx, a model fallback chain, a bounded agent loop and a fallback for every LLM step. Fallbacks glow amber in the trace.</p></div>
+    </div>
+  </section>
+
+  <footer><span>Incident Copilot · Zyrelyx Global AI Hackathon 2026</span><span><a href="https://github.com/zerotracedev/incident-copilot">GitHub</a> · <a href="https://github.com/zerotracedev/incident-copilot/blob/main/docs/ARCHITECTURE.md">Architecture</a> · Gemini · OSV.dev</span></footer>
+</div>
 
 <script>
-const AGENTS = [
-  ['Recon', 'tool', 'Downloads the repo'],
-  ['Secret Hunter', 'tool', '15 secret detectors'],
-  ['History Detective', 'tool', 'Scans git history'],
-  ['Dependency Auditor', 'tool', 'OSV.dev advisories'],
-  ['Investigator', 'agent', 'Uses tools, decides real vs test'],
-  ['Remediation', 'LLM', 'Prioritised fix plan'],
-  ['Fixer', 'tool', 'Writes the patch'],
-  ['Verifier', 'tool', 'Re-scans the fix'],
-  ['Reporter', 'LLM', 'Incident report']
+const ICON = {
+  search: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  key: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14 9l2 2"/></svg>',
+  clock: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  box: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>',
+  brain: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3a4 4 0 0 0-4 4 4 4 0 0 0-3 6.5A4 4 0 0 0 8 20h1V3.5M12 3a4 4 0 0 1 4 4 4 4 0 0 1 3 6.5A4 4 0 0 1 16 20h-1V3.5"/></svg>',
+  list: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+  wrench: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 0-5-5L14 6z"/></svg>',
+  check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>',
+  doc: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>'
+};
+const LANES = [
+  ['Evidence', [['Recon', 'tool', 'search', 'Downloads the repo'], ['Secret Hunter', 'tool', 'key', '15 secret detectors'], ['History Detective', 'tool', 'clock', 'Scans git history'], ['Dependency Auditor', 'tool', 'box', 'OSV.dev advisories']]],
+  ['Judgement', [['Investigator', 'agent', 'brain', 'Gathers evidence with tools, then rules each finding real, test or example']]],
+  ['Action', [['Remediation', 'LLM', 'list', 'Prioritised plan'], ['Fixer', 'tool', 'wrench', 'Writes the patch'], ['Verifier', 'tool', 'check', 'Re-scans the fix']]],
+  ['Report', [['Reporter', 'LLM', 'doc', 'Incident report']]]
 ];
+const ORDER = LANES.flatMap((l) => l[1].map((a) => a[0]));
+const COLOR = { Recon: '#60a5fa', 'Secret Hunter': '#f472b6', 'History Detective': '#fbbf24', 'Dependency Auditor': '#22d3ee', Investigator: '#a78bfa', Remediation: '#fb923c', Fixer: '#34d399', Verifier: '#6ee7b7', Reporter: '#e879f9' };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let reportMd = '', patchText = '';
+const slug = (n) => 'n-' + n.replace(/ /g, '');
+let reportMd = '', patchText = '', t0 = 0, timer = null, doneSet = new Set();
 
-function drawPipe() {
-  $('pipe').innerHTML = AGENTS.map(([n, k, d]) => `<div class="agent" id="ag-${n.replace(/ /g, '')}"><span class="st"></span><span class="kind">${k}</span><b>${n}</b><small>${d}</small></div>`).join('');
+function drawGraph() {
+  $('lanes').innerHTML = LANES.map(([lane, agents]) => `<div class="lane"><h4>${lane}</h4>${agents.map(([n, k, ic, d]) =>
+    `<div class="node ${k === 'agent' ? 'agent big' : ''}" id="${slug(n)}"><span class="ic">${ICON[ic]}</span><b>${n}</b>${k === 'tool' ? '' : `<span class="kind ${k === 'LLM' ? 'llm' : ''}">${k === 'agent' ? 'autonomous' : 'llm'}</span>`}<small>${d}</small>${k === 'agent' ? '<div class="tools"><span data-t="read_file">read_file</span><span data-t="search_code">search_code</span><span data-t="finding_history">finding_history</span><span data-t="submit_verdicts">submit_verdicts</span></div>' : ''}</div>`).join('')}</div>`).join('');
+  requestAnimationFrame(drawEdges);
 }
+const EDGES = [['Secret Hunter', 'Investigator'], ['History Detective', 'Investigator'], ['Dependency Auditor', 'Remediation'], ['Investigator', 'Remediation'], ['Investigator', 'Fixer'], ['Verifier', 'Reporter']];
+function drawEdges() {
+  const g = document.querySelector('.graph').getBoundingClientRect();
+  const pt = (n, side) => { const r = $(slug(n)).getBoundingClientRect(); return side === 'r' ? [r.right - g.left, r.top - g.top + r.height / 2] : side === 'l' ? [r.left - g.left, r.top - g.top + r.height / 2] : [r.left - g.left + 20, r.bottom - g.top]; };
+  $('edges').innerHTML = EDGES.map(([a, b]) => {
+    const sameLane = LANES.find((l) => l[1].some((x) => x[0] === a) && l[1].some((x) => x[0] === b));
+    let d;
+    if (sameLane) { const [x1, y1] = pt(a, 'b'); const r = $(slug(b)).getBoundingClientRect(); d = `M${x1 - 6} ${y1} L${x1 - 6} ${r.top - g.top}`; }
+    else { const [x1, y1] = pt(a, 'r'), [x2, y2] = pt(b, 'l'); const mx = (x1 + x2) / 2; d = `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`; }
+    return `<path id="e-${slug(a)}-${slug(b)}" d="${d}"/>`;
+  }).join('');
+}
+window.addEventListener('resize', () => $('lanes').innerHTML && drawEdges());
+
 function setAgent(name, phase, msg) {
-  const el = $('ag-' + name.replace(/ /g, ''));
-  if (!el) return;
-  if (['start', 'retry', 'tool'].includes(phase)) el.className = 'agent run';
-  if (phase === 'done') el.className = 'agent done';
-  if (phase === 'fallback') el.className = 'agent fallback';
-  if (phase === 'error') el.className = 'agent error';
-  if (msg && !['start', 'tool'].includes(phase)) el.querySelector('small').textContent = msg.length > 70 ? msg.slice(0, 68) + '…' : msg;
+  const el = $(slug(name)); if (!el) return;
+  const cls = el.className.replace(/\b(run|done|fallback|error)\b/g, '').trim();
+  const st = ['start', 'retry', 'tool'].includes(phase) ? 'run' : phase;
+  el.className = cls + ' ' + st;
+  if (msg && !['start', 'tool', 'retry'].includes(phase)) el.querySelector('small').textContent = msg;
+  EDGES.forEach(([a, b]) => { const p = $(`e-${slug(a)}-${slug(b)}`); if (p && b === name) p.classList.toggle('on', st === 'run'); });
+  if (['done', 'fallback', 'error'].includes(st)) { doneSet.add(name); $('prog').style.width = (doneSet.size / ORDER.length * 100) + '%'; EDGES.forEach(([a, b]) => { if (b === name) $(`e-${slug(a)}-${slug(b)}`)?.classList.remove('on'); }); }
+  if (phase === 'tool') {
+    const t = (msg.match(/^(\w+)\(/) || [])[1];
+    const chip = el.querySelector(`[data-t="${t}"]`); if (chip) { chip.classList.add('hit'); setTimeout(() => chip.classList.remove('hit'), 900); }
+  }
 }
 function addTrace(e) {
-  const d = document.createElement('div');
-  d.className = e.phase;
-  d.innerHTML = `<span class="t">${(e.t / 1000).toFixed(1)}s</span><span class="a">${esc(e.agent)}</span>${esc(e.msg)}`;
-  $('trace').appendChild(d); $('trace').scrollTop = 1e9;
+  const tr = $('trace'); if (tr.querySelector('.empty')) tr.innerHTML = '';
+  const d = document.createElement('div'); d.className = 'row ' + e.phase;
+  d.innerHTML = `<span class="t">${(e.t / 1000).toFixed(1)}s</span><span><span class="ag" style="color:${COLOR[e.agent] || '#fff'}">${esc(e.agent)}</span><span class="msg">${esc(e.msg)}</span></span>`;
+  tr.appendChild(d); tr.scrollTop = 1e9;
 }
 function md(src) {
   const lines = esc(src).split('\n'); let out = '', list = null;
@@ -182,49 +419,85 @@ function md(src) {
   for (const l of lines) {
     const h = l.match(/^(#{1,4})\s+(.*)/), li = l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/);
     if (!li && list) { out += `</${list}>`; list = null; }
-    if (h) out += `<h${Math.min(4, h[1].length)}>${inline(h[2])}</h${Math.min(4, h[1].length)}>`;
+    if (h) out += `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`;
     else if (li) { const t = /^\s*\d+\./.test(l) ? 'ol' : 'ul'; if (!list) { list = t; out += `<${t}>`; } out += `<li>${inline(li[1])}</li>`; }
     else if (l.trim()) out += `<p>${inline(l)}</p>`;
   }
   return out + (list ? `</${list}>` : '');
 }
+function countUp(el, to, suffix = '') {
+  const from = parseFloat(el.dataset.v || 0); el.dataset.v = to; const st = performance.now();
+  const step = (now) => { const k = Math.min(1, (now - st) / 900); el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))) + suffix; if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
 function renderSecrets(list) {
-  $('secretsCard').classList.toggle('hidden', !list.length);
-  $('secrets').innerHTML = list.map((f) => `<tr><td>${f.id}</td><td>${esc(f.name)}</td><td><code>${esc(f.source)}:${f.line}</code></td><td><code>${esc(f.masked)}</code></td>
-    <td>${f.history ? `<span class="hist">${esc(f.history.introduced.slice(0, 10))}<br>${f.history.daysExposed} days · ${esc(f.history.commit)}</span>` : '<span class="muted">–</span>'}${f.inHead === false ? '<br><span class="badge warn">deleted from code, still in history</span>' : ''}</td>
-    <td>${f.verdict ? `<span class="sev ${f.severity}">${f.severity}</span> <span class="v-${f.verdict}">${f.verdict.replace('_', ' ')}</span>` : `<span class="sev ${f.severity}">${f.severity}</span> <span class="muted">pending…</span>`}</td>
-    <td class="muted">${esc(f.reason || '')}</td></tr>`).join('');
+  $('nLeaks').textContent = list.length; $('noLeaks').hidden = !!list.length;
+  $('secrets').innerHTML = list.map((f) => `<tr class="${f.verdict === 'real' ? 'real' : ''}">
+    <td class="mono dim">${f.id}</td>
+    <td><b style="font-weight:600">${esc(f.name)}</b><br><code>${esc(f.source)}:${f.line}</code></td>
+    <td><code>${esc(f.masked)}</code></td>
+    <td>${f.history ? `<span class="hist">${esc(f.history.introduced.slice(0, 10))}</span><br><span class="dim" style="font-size:12px">${f.history.daysExposed} days · ${esc(f.history.commit)}</span>` : '<span class="dim">–</span>'}${f.inHead === false ? '<br><span class="ghost-badge">deleted, still in history</span>' : ''}</td>
+    <td><span class="sev ${f.severity}">${f.severity}</span><br>${f.verdict ? `<span class="verd ${f.verdict}">${f.verdict.replace('_', ' ')}</span>` : '<span class="verd pending">investigating…</span>'}</td>
+    <td class="why">${esc(f.reason || '')}</td></tr>`).join('');
+  const hist = list.filter((f) => f.history).sort((a, b) => a.history.introduced.localeCompare(b.history.introduced));
+  $('nHist').textContent = hist.length;
+  $('timeline').innerHTML = hist.length ? hist.map((f) => `<div class="ev ${f.inHead === false ? 'gone' : ''}"><b>${esc(f.history.introduced.slice(0, 10))} · ${esc(f.name)}</b> <span class="mono dim" style="font-size:12px">${f.id}</span>
+    <p>Commit <code>${esc(f.history.commit)}</code> by ${esc(f.history.author)}: “${esc(f.history.commitMessage)}”. Public for <b style="color:#fde68a">${f.history.daysExposed} days</b>${f.inHead === false ? ' · <span style="color:#fca5a5">deleted from the code later, but still readable in history</span>' : ` · still in <code>${esc(f.source)}</code>`}</p></div>`).join('') : '<p class="dim">No history facts.</p>';
+  const days = Math.max(0, ...hist.map((f) => f.history.daysExposed));
+  if (hist.length) { countUp($('kDays'), days); $('kDaysSub').textContent = hist.some((f) => f.inHead === false) ? `${hist.filter((f) => f.inHead === false).length} secret(s) survive only in history` : 'days public in git history'; }
 }
 function renderVulns(list) {
-  $('vulnsCard').classList.toggle('hidden', !list.length);
-  $('vulns').innerHTML = list.map((v) => `<tr><td>${v.id}</td><td><code>${esc(v.package)}@${esc(v.version)}</code></td>
-    <td><a href="https://osv.dev/vulnerability/${encodeURIComponent(v.advisory)}" target="_blank" rel="noopener">${esc(v.advisory)}</a>${v.aliases?.length ? '<br><span class="muted">' + esc(v.aliases.join(', ')) + '</span>' : ''}</td>
-    <td><span class="sev ${v.severity}">${v.severity}</span></td><td>${esc(v.fixedIn || '–')}</td><td class="muted">${esc(v.summary)}</td></tr>`).join('');
+  $('nDeps').textContent = list.length;
+  $('vulns').innerHTML = list.map((v) => `<tr><td class="mono dim">${v.id}</td><td><code>${esc(v.package)}@${esc(v.version)}</code></td>
+    <td><a href="https://osv.dev/vulnerability/${encodeURIComponent(v.advisory)}" target="_blank" rel="noopener" class="mono" style="font-size:12.5px">${esc(v.advisory)}</a>${v.aliases?.length ? '<br><span class="dim" style="font-size:12px">' + esc(v.aliases.join(', ')) + '</span>' : ''}</td>
+    <td><span class="sev ${v.severity}">${v.severity}</span></td><td><code>${esc(v.fixedIn || '–')}</code></td><td class="why">${esc(v.summary)}</td></tr>`).join('') || '<tr><td colspan="6" class="dim">No manifests or no known advisories.</td></tr>';
+  $('kAdv').textContent = list.length;
 }
-function renderRisk(risk, secrets, vulns) {
-  const c = risk >= 70 ? 'var(--red)' : risk >= 35 ? 'var(--amber)' : 'var(--green)';
-  $('gauge').style.setProperty('--v', risk); $('gauge').style.setProperty('--c', c); $('score').textContent = risk;
+function renderRisk(risk, secrets) {
+  const c = 276.5; $('ringfg').style.strokeDashoffset = c - (c * risk / 100);
+  countUp($('score'), risk);
+  $('riskTxt').innerHTML = risk >= 70 ? '<b style="color:#fca5a5">Critical incident</b><br>live credentials exposed' : risk >= 35 ? '<b style="color:#fde68a">Elevated</b><br>fix soon' : '<b style="color:#a7f3d0">Low</b><br>no live credentials';
   const real = secrets.filter((f) => f.verdict === 'real').length;
-  const fp = secrets.length - real;
-  $('stats').innerHTML = `<div class="stat"><b>${real}</b>real leaks</div><div class="stat"><b>${fp}</b>false positives filtered</div><div class="stat"><b>${vulns.length}</b>dependency advisories</div>`;
+  countUp($('kReal'), real); countUp($('kNoise'), secrets.length - real);
+  $('kRealSub').textContent = `of ${secrets.length} candidates`;
 }
+function tab(name) {
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.p === name));
+  document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('on', p.id === 'p-' + name));
+}
+document.querySelectorAll('.tab').forEach((t) => t.onclick = () => tab(t.dataset.p));
 
 fetch('/bench.json').then((r) => r.json()).then((b) => {
-  $('benchMeta').textContent = `${b.cases} cases, ${b.realCases} real leaks, average of ${b.runs} runs`;
-  $('bench').innerHTML = b.results.map((r, i) => `<tr${i === b.results.length - 1 ? ' style="font-weight:700"' : ''}><td>${esc(r.strategy)}</td><td>${r.avgAlerts}</td><td>${r.avgFalsePositives}</td><td>${r.avgMissedReal}</td><td>${(r.precision * 100).toFixed(1)}%</td><td>${(r.recall * 100).toFixed(0)}%</td></tr>`).join('');
-}).catch(() => $('benchCard').classList.add('hidden'));
-drawPipe();
+  $('benchLead').textContent = `${b.cases} labelled lines (${b.realCases} real leaks, ${b.cases - b.realCases} decoys: test fixtures, docs examples, mocks, local-dev values), averaged over ${b.runs} runs. Same scanner output for every strategy. Reproduce with node bench/run.mjs.`;
+  const max = Math.max(...b.results.map((r) => r.avgFalsePositives));
+  $('bars').innerHTML = b.results.map((r, i) => `<div class="bar ${i === b.results.length - 1 ? 'best' : ''}"><span class="nm">${esc(r.strategy)}</span><div class="tr"><div class="fl" data-w="${Math.max(2, r.avgFalsePositives / max * 100)}"></div></div><span class="v">${r.avgFalsePositives}</span></div>`).join('');
+  const best = b.results[b.results.length - 1], base = b.results[0];
+  $('big3').innerHTML = `<div><b class="grad">${Math.round((1 - best.avgFalsePositives / base.avgFalsePositives) * 100)}%</b><span>fewer false alarms than a regex scanner</span></div><div><b style="color:#a7f3d0">${best.avgMissedReal}</b><span>real leaks missed (recall ${(best.recall * 100).toFixed(0)}%)</span></div><div><b>${(best.precision * 100).toFixed(1)}%</b><span>precision of the Investigator agent</span></div>`;
+  const io = new IntersectionObserver((en) => en.forEach((x) => { if (x.isIntersecting) { document.querySelectorAll('.fl').forEach((f) => f.style.width = f.dataset.w + '%'); io.disconnect(); } }));
+  io.observe($('bars'));
+  setTimeout(() => document.querySelectorAll('.fl').forEach((f) => f.style.width = f.dataset.w + '%'), 2500);
+}).catch(() => {});
+
 document.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => { $('repo').value = b.dataset.r; $('f').requestSubmit(); });
-$('dlpatch').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([patchText], { type: 'text/x-diff' })); a.download = 'incident-copilot-fix.patch'; a.click(); };
+const dl = (text, name, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); };
+$('dlpatch').onclick = () => dl(patchText, 'incident-copilot-fix.patch', 'text/x-diff');
 $('copy').onclick = () => navigator.clipboard.writeText(reportMd);
-$('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([reportMd], { type: 'text/markdown' })); a.download = 'incident-report.md'; a.click(); };
+$('dl').onclick = () => dl(reportMd, 'incident-report.md', 'text/markdown');
 
 $('f').onsubmit = async (ev) => {
   ev.preventDefault();
-  drawPipe(); $('trace').innerHTML = ''; $('err').classList.add('hidden');
-  ['secretsCard', 'vulnsCard', 'planCard', 'patchCard', 'reportCard'].forEach((i) => $(i).classList.add('hidden'));
-  $('headline').textContent = ''; $('exec').textContent = ''; $('score').textContent = '…';
-  $('go').disabled = true;
+  const run = $('run'); run.classList.add('on'); drawGraph(); doneSet = new Set(); $('prog').style.width = '0';
+  $('trace').innerHTML = '<div class="empty">Starting agents…</div>'; $('err').hidden = true;
+  ['secrets', 'vulns', 'timeline', 'plan', 'diff', 'fixMini', 'vbadge'].forEach((i) => $(i).innerHTML = '');
+  $('report').innerHTML = '<p class="dim">The Reporter agent writes this at the end of the run.</p>';
+  ['kReal', 'kNoise', 'kDays', 'kAdv', 'score'].forEach((i) => { $(i).textContent = '–'; $(i).dataset.v = 0; });
+  $('ringfg').style.strokeDashoffset = 276.5; $('riskTxt').textContent = 'Calculating…'; $('kAdvSub').textContent = 'before → after verified fix';
+  $('headline').classList.remove('on'); ['nLeaks', 'nHist', 'nDeps', 'nPlan'].forEach((i) => $(i).textContent = '0'); $('nFix').textContent = '–';
+  tab('leaks');
+  $('go').disabled = true; $('golabel').textContent = 'Agents working…';
+  document.querySelectorAll('#graphPanel,#tracePanel').forEach((p) => p.classList.add('live'));
+  setTimeout(() => run.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+  t0 = performance.now(); clearInterval(timer); timer = setInterval(() => $('elapsed').textContent = ((performance.now() - t0) / 1000).toFixed(1) + 's', 100);
   let secrets = [], vulns = [];
   try {
     const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: $('repo').value }) });
@@ -237,26 +510,29 @@ $('f').onsubmit = async (ev) => {
         const e = JSON.parse(line);
         if (e.type === 'trace') { addTrace(e); setAgent(e.agent, e.phase, e.msg); }
         if (e.type === 'evidence') { secrets = e.secrets; vulns = e.vulns; renderSecrets(secrets); renderVulns(vulns); }
-        if (e.type === 'triage') { secrets = e.secrets; renderSecrets(secrets); renderRisk(e.risk, secrets, vulns); }
+        if (e.type === 'triage') { secrets = e.secrets; renderSecrets(secrets); renderRisk(e.risk, secrets); }
         if (e.type === 'plan') {
-          $('planCard').classList.toggle('hidden', !e.actions.length);
-          $('plan').innerHTML = e.actions.map((a) => `<div class="action ${a.priority}"><b>${a.priority} · ${esc(a.title)}</b> <span class="muted">${a.findingIds.join(', ')}</span><ol>${a.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>${a.codeFix ? `<pre>${esc(a.codeFix)}</pre>` : ''}</div>`).join('');
+          $('nPlan').textContent = e.actions.length;
+          $('plan').innerHTML = e.actions.map((a) => `<div class="action ${a.priority}"><div><span class="pri">${a.priority}</span><b>${esc(a.title)}</b> <span class="ids">${a.findingIds.join(' · ')}</span></div><ol>${a.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>${a.codeFix ? `<pre class="code">${esc(a.codeFix)}</pre>` : ''}</div>`).join('') || '<p class="dim" style="padding:14px 0">Nothing to fix.</p>';
         }
         if (e.type === 'patch') {
-          patchText = e.diff;
-          $('patchCard').classList.toggle('hidden', !e.diff);
-          const v = e.verification || {};
-          $('verify').innerHTML = v.error ? '<span class="badge warn">not verified</span>' : (v.stillLeaking === 0 ? `<span class="badge ok">✓ verified: 0 secrets left, advisories ${v.vulnsBefore} → ${v.vulnsAfter}</span>` : `<span class="badge bad">✗ ${v.stillLeaking} still leaking</span>`);
+          patchText = e.diff; const v = e.verification || {};
+          $('vbadge').innerHTML = v.error ? '<span class="vbadge bad">Not verified</span>' : v.stillLeaking === 0 ? `<span class="vbadge ok">${ICON.check} Verified: 0 secrets left in patched code</span>` : `<span class="vbadge bad">✗ ${v.stillLeaking} still leaking</span>`;
           const majors = e.bumps.filter((b) => b.major).map((b) => b.pkg);
-          $('patchSummary').textContent = `${e.fixedSecrets.length} secrets moved to environment variables, ${e.bumps.length} packages upgraded` + (majors.length ? ` (major upgrades, test before merging: ${majors.join(', ')})` : '') + (e.manual.length ? `. Manual: ${e.manual.map((m) => m.id + ' ' + m.why).join('; ')}` : '') + '. Removed lines are redacted.';
-          $('diff').innerHTML = esc(e.diff).split('\n').map((l) => `<span class="${l.startsWith('+++') || l.startsWith('---') ? 'file' : l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}">${l}</span>`).join('\n');
+          $('fixMini').innerHTML = `<span><b>${e.fixedSecrets.length}</b> secrets → env vars</span><span><b>${e.bumps.length}</b> packages upgraded</span>${v.vulnsBefore !== undefined ? `<span>advisories <b>${v.vulnsBefore} → ${v.vulnsAfter}</b></span>` : ''}`;
+          $('fixNote').textContent = (majors.length ? `Major upgrades, test before merging: ${majors.join(', ')}. ` : '') + (e.manual.length ? `Manual: ${e.manual.map((m) => m.id + ' ' + m.why).join('; ')}. ` : '') + 'Removed lines are shown redacted.';
+          $('diff').innerHTML = e.diff ? esc(e.diff).split('\n').map((l) => `<span class="${l.startsWith('+++') || l.startsWith('---') ? 'file' : l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}">${l || ' '}</span>`).join('') : '<span class="dim">No changes needed.</span>';
+          $('nFix').textContent = v.stillLeaking === 0 ? '✓' : '!';
+          if (v.vulnsBefore !== undefined) { $('kAdv').innerHTML = `${v.vulnsBefore}<span class="dim" style="font-size:22px"> → </span>${v.vulnsAfter}`; }
         }
-        if (e.type === 'report') { reportMd = e.markdown; $('report').innerHTML = md(e.markdown); $('reportCard').classList.remove('hidden'); $('headline').textContent = e.headline; $('exec').textContent = e.executiveSummary; }
-        if (e.type === 'error') { $('err').textContent = e.message; $('err').classList.remove('hidden'); document.querySelectorAll('.agent.run').forEach((a) => a.className = 'agent error'); }
+        if (e.type === 'report') { reportMd = e.markdown; $('report').innerHTML = md(e.markdown); $('hl').textContent = e.headline; $('exec').textContent = e.executiveSummary; $('headline').classList.add('on'); }
+        if (e.type === 'error') { $('err').textContent = e.message; $('err').hidden = false; document.querySelectorAll('.node.run').forEach((a) => a.className = a.className.replace('run', 'error')); }
+        if (e.type === 'done') $('prog').style.width = '100%';
       }
     }
-  } catch (e) { $('err').textContent = 'Connection failed: ' + e.message; $('err').classList.remove('hidden'); }
-  $('go').disabled = false;
+  } catch (e) { $('err').textContent = 'Connection failed: ' + e.message; $('err').hidden = false; }
+  clearInterval(timer); $('go').disabled = false; $('golabel').textContent = 'Run again';
+  document.querySelectorAll('#graphPanel,#tracePanel').forEach((p) => p.classList.remove('live'));
 };
 </script>
 </body>
