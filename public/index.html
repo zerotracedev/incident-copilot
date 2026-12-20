@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incident Copilot: multi-agent leak response for GitHub repos</title>
+<meta name="description" content="Paste a public GitHub repo. Five agents find leaked secrets and vulnerable dependencies, triage them, plan the fix and write the incident report.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z' fill='%2322c55e'/></svg>">
+<style>
+:root{--bg:#0b1020;--panel:#121a30;--panel2:#18223d;--line:#26314f;--text:#e6ebf5;--muted:#93a0bd;--green:#22c55e;--amber:#f59e0b;--red:#ef4444;--blue:#60a5fa;--violet:#a78bfa}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+a{color:var(--blue)}code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+header{padding:28px 24px 8px;max-width:1200px;margin:auto}
+h1{margin:0;font-size:28px;letter-spacing:-.02em}h1 span{color:var(--green)}
+.sub{color:var(--muted);margin:6px 0 18px}
+main{max-width:1200px;margin:auto;padding:0 24px 60px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+form{display:flex;gap:10px;flex-wrap:wrap}
+input[type=text]{flex:1;min-width:260px;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:12px 14px;font-size:15px}
+button{background:var(--green);color:#04110a;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer;font-size:15px}
+button:disabled{opacity:.5;cursor:wait}button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500;padding:6px 10px;font-size:13px}
+.examples{margin-top:10px;color:var(--muted);font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pipeline{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.agent{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;position:relative;min-height:96px;transition:.3s}
+.agent b{display:block;font-size:14px}.agent small{color:var(--muted);font-size:12px;display:block;margin-top:4px}
+.agent .kind{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.agent .st{position:absolute;top:10px;right:10px;width:10px;height:10px;border-radius:50%;background:#3b4566}
+.agent.run{border-color:var(--blue)}.agent.run .st{background:var(--blue);animation:pulse 1s infinite}
+.agent.done{border-color:#1f6f43}.agent.done .st{background:var(--green)}
+.agent.fallback{border-color:#7a5a12}.agent.fallback .st{background:var(--amber)}
+.agent.error{border-color:#7f1d1d}.agent.error .st{background:var(--red)}
+@keyframes pulse{50%{opacity:.3}}
+.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+@media(max-width:900px){.pipeline{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.trace{max-height:330px;overflow:auto;font-family:ui-monospace,monospace;font-size:12.5px}
+.trace div{padding:3px 0;border-bottom:1px dashed #1e2846}.trace .t{color:var(--muted);display:inline-block;width:62px}
+.trace .a{color:var(--violet);display:inline-block;width:150px}.trace .fallback,.trace .retry{color:var(--amber)}.trace .error{color:var(--red)}
+.risk{display:flex;align-items:center;gap:18px}
+.gauge{width:110px;height:110px;border-radius:50%;display:grid;place-items:center;font-size:30px;font-weight:800;background:conic-gradient(var(--c,#3b4566) calc(var(--v,0)*1%),#222b47 0)}
+.gauge span{background:var(--panel);width:84px;height:84px;border-radius:50%;display:grid;place-items:center}
+.stats{display:flex;gap:14px;flex-wrap:wrap}.stat{background:var(--panel2);border-radius:10px;padding:8px 12px}.stat b{font-size:20px;display:block}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:500}
+.sev{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px}
+.CRITICAL{background:#4c1111;color:#fca5a5}.HIGH{background:#4a2a0a;color:#fdba74}.MEDIUM{background:#3d3a0c;color:#fde047}.LOW{background:#1d2b47;color:#93c5fd}
+.v-real{color:var(--red);font-weight:700}.v-likely_test,.v-example{color:var(--muted)}
+.action{border-left:3px solid var(--line);padding:6px 0 6px 12px;margin-bottom:12px}.action.P0{border-color:var(--red)}.action.P1{border-color:var(--amber)}.action.P2{border-color:var(--blue)}
+.action ol{margin:6px 0 0;padding-left:18px;color:#cdd6ea}.action pre{background:#0a0f1d;border:1px solid var(--line);padding:8px;border-radius:8px;overflow:auto;white-space:pre-wrap}
+.report{line-height:1.6}.report h1{font-size:20px}.report h2{font-size:16px;margin-top:18px}.report code{background:#0a0f1d;padding:1px 5px;border-radius:4px}
+.hidden{display:none}.muted{color:var(--muted)}.err{color:var(--red);margin-top:10px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:13.5px;color:#cdd6ea}@media(max-width:900px){.why{grid-template-columns:1fr}}
+.why div{background:var(--panel2);border-radius:10px;padding:12px}.why b{color:var(--text)}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ Incident <span>Copilot</span></h1>
+  <p class="sub">Paste a public GitHub repository. Six cooperating agents find leaked credentials and vulnerable dependencies, separate real leaks from test fixtures, plan the fix and write the incident report, in about 10 seconds.</p>
+</header>
+<main>
+  <section class="card">
+    <form id="f">
+      <input id="repo" type="text" placeholder="https://github.com/owner/repo" autocomplete="off" required>
+      <button id="go">Run incident response</button>
+    </form>
+    <div class="examples">Try:
+      <button class="ghost" data-r="https://github.com/zerotracedev/incident-demo-shop">incident-demo-shop (planted leaks)</button>
+      <button class="ghost" data-r="https://github.com/OWASP/NodeGoat">OWASP/NodeGoat</button>
+      <button class="ghost" data-r="https://github.com/appsecco/dvna">appsecco/dvna</button>
+    </div>
+    <div id="err" class="err hidden"></div>
+  </section>
+
+  <section class="card">
+    <h2>Agent pipeline</h2>
+    <div class="pipeline" id="pipe"></div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Live agent trace</h2>
+      <div class="trace" id="trace"><div class="muted">Waiting for a run…</div></div>
+    </section>
+    <section class="card">
+      <h2>Risk</h2>
+      <div class="risk">
+        <div class="gauge" id="gauge"><span id="score">–</span></div>
+        <div class="stats" id="stats"><div class="muted">No run yet.</div></div>
+      </div>
+      <p id="headline" style="font-weight:700;margin:14px 0 4px"></p>
+      <p id="exec" class="muted" style="margin:0"></p>
+    </section>
+  </div>
+
+  <section class="card hidden" id="secretsCard">
+    <h2>Leaked credentials <span class="muted" style="font-weight:400;font-size:13px">values are masked; agents only ever see redacted lines</span></h2>
+    <table><thead><tr><th>ID</th><th>Type</th><th>Location</th><th>Masked</th><th>Triage</th><th>Why</th></tr></thead><tbody id="secrets"></tbody></table>
+  </section>
+
+  <section class="card hidden" id="vulnsCard">
+    <h2>Vulnerable dependencies <span class="muted" style="font-weight:400;font-size:13px">from OSV.dev</span></h2>
+    <table><thead><tr><th>ID</th><th>Package</th><th>Advisory</th><th>Severity</th><th>Fixed in</th><th>Summary</th></tr></thead><tbody id="vulns"></tbody></table>
+  </section>
+
+  <section class="card hidden" id="planCard">
+    <h2>Action plan</h2>
+    <div id="plan"></div>
+  </section>
+
+  <section class="card hidden" id="reportCard">
+    <h2>Incident report
+      <button class="ghost" id="copy">Copy Markdown</button>
+      <button class="ghost" id="dl">Download .md</button>
+    </h2>
+    <div class="report" id="report"></div>
+  </section>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <div class="why">
+      <div><b>Evidence from tools, judgement from LLMs.</b> Recon, Secret Hunter and Dependency Auditor are deterministic (14 detectors, OSV.dev). Triage, Remediation and Reporter are Gemini agents with strict JSON schemas.</div>
+      <div><b>Secrets never reach the model.</b> Every line is redacted before an LLM call; outputs are schema-validated and clamped to known finding IDs, so agents cannot invent findings.</div>
+      <div><b>Built to fail safely.</b> Timeouts, exponential backoff on 429/5xx, model fallback, and a rule-based fallback for every LLM step: you always get a report.</div>
+    </div>
+  </section>
+</main>
+<footer>Incident Copilot · Zyrelyx Global AI Hackathon 2026 · <a href="https://github.com/zerotracedev/incident-copilot">source</a></footer>
+
+<script>
+const AGENTS = [
+  ['Recon', 'tool', 'Downloads the repo'],
+  ['Secret Hunter', 'tool', '14 secret detectors'],
+  ['Dependency Auditor', 'tool', 'OSV.dev advisories'],
+  ['Triage', 'LLM', 'Real leak or test value?'],
+  ['Remediation', 'LLM', 'Prioritised fix plan'],
+  ['Reporter', 'LLM', 'Incident report']
+];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let reportMd = '';
+
+function drawPipe() {
+  $('pipe').innerHTML = AGENTS.map(([n, k, d]) => `<div class="agent" id="ag-${n.replace(/ /g, '')}"><span class="st"></span><span class="kind">${k}</span><b>${n}</b><small>${d}</small></div>`).join('');
+}
+function setAgent(name, phase, msg) {
+  const el = $('ag-' + name.replace(/ /g, ''));
+  if (!el) return;
+  if (['start', 'retry'].includes(phase)) el.className = 'agent run';
+  if (phase === 'done') el.className = 'agent done';
+  if (phase === 'fallback') el.className = 'agent fallback';
+  if (phase === 'error') el.className = 'agent error';
+  if (msg && phase !== 'start') el.querySelector('small').textContent = msg.length > 70 ? msg.slice(0, 68) + '…' : msg;
+}
+function addTrace(e) {
+  const d = document.createElement('div');
+  d.className = e.phase;
+  d.innerHTML = `<span class="t">${(e.t / 1000).toFixed(1)}s</span><span class="a">${esc(e.agent)}</span>${esc(e.msg)}`;
+  $('trace').appendChild(d); $('trace').scrollTop = 1e9;
+}
+function md(src) {
+  const lines = esc(src).split('\n'); let out = '', list = null;
+  const inline = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  for (const l of lines) {
+    const h = l.match(/^(#{1,4})\s+(.*)/), li = l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/);
+    if (!li && list) { out += `</${list}>`; list = null; }
+    if (h) out += `<h${Math.min(4, h[1].length)}>${inline(h[2])}</h${Math.min(4, h[1].length)}>`;
+    else if (li) { const t = /^\s*\d+\./.test(l) ? 'ol' : 'ul'; if (!list) { list = t; out += `<${t}>`; } out += `<li>${inline(li[1])}</li>`; }
+    else if (l.trim()) out += `<p>${inline(l)}</p>`;
+  }
+  return out + (list ? `</${list}>` : '');
+}
+function renderSecrets(list) {
+  $('secretsCard').classList.toggle('hidden', !list.length);
+  $('secrets').innerHTML = list.map((f) => `<tr><td>${f.id}</td><td>${esc(f.name)}</td><td><code>${esc(f.source)}:${f.line}</code></td><td><code>${esc(f.masked)}</code></td>
+    <td>${f.verdict ? `<span class="sev ${f.severity}">${f.severity}</span> <span class="v-${f.verdict}">${f.verdict.replace('_', ' ')}</span>` : `<span class="sev ${f.severity}">${f.severity}</span> <span class="muted">pending…</span>`}</td>
+    <td class="muted">${esc(f.reason || '')}</td></tr>`).join('');
+}
+function renderVulns(list) {
+  $('vulnsCard').classList.toggle('hidden', !list.length);
+  $('vulns').innerHTML = list.map((v) => `<tr><td>${v.id}</td><td><code>${esc(v.package)}@${esc(v.version)}</code></td>
+    <td><a href="https://osv.dev/vulnerability/${encodeURIComponent(v.advisory)}" target="_blank" rel="noopener">${esc(v.advisory)}</a>${v.aliases?.length ? '<br><span class="muted">' + esc(v.aliases.join(', ')) + '</span>' : ''}</td>
+    <td><span class="sev ${v.severity}">${v.severity}</span></td><td>${esc(v.fixedIn || '–')}</td><td class="muted">${esc(v.summary)}</td></tr>`).join('');
+}
+function renderRisk(risk, secrets, vulns) {
+  const c = risk >= 70 ? 'var(--red)' : risk >= 35 ? 'var(--amber)' : 'var(--green)';
+  $('gauge').style.setProperty('--v', risk); $('gauge').style.setProperty('--c', c); $('score').textContent = risk;
+  const real = secrets.filter((f) => f.verdict === 'real').length;
+  const fp = secrets.length - real;
+  $('stats').innerHTML = `<div class="stat"><b>${real}</b>real leaks</div><div class="stat"><b>${fp}</b>false positives filtered</div><div class="stat"><b>${vulns.length}</b>dependency advisories</div>`;
+}
+
+drawPipe();
+document.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => { $('repo').value = b.dataset.r; $('f').requestSubmit(); });
+$('copy').onclick = () => navigator.clipboard.writeText(reportMd);
+$('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([reportMd], { type: 'text/markdown' })); a.download = 'incident-report.md'; a.click(); };
+
+$('f').onsubmit = async (ev) => {
+  ev.preventDefault();
+  drawPipe(); $('trace').innerHTML = ''; $('err').classList.add('hidden');
+  ['secretsCard', 'vulnsCard', 'planCard', 'reportCard'].forEach((i) => $(i).classList.add('hidden'));
+  $('headline').textContent = ''; $('exec').textContent = ''; $('score').textContent = '…';
+  $('go').disabled = true;
+  let secrets = [], vulns = [];
+  try {
+    const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: $('repo').value }) });
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue;
+        const e = JSON.parse(line);
+        if (e.type === 'trace') { addTrace(e); setAgent(e.agent, e.phase, e.msg); }
+        if (e.type === 'evidence') { secrets = e.secrets; vulns = e.vulns; renderSecrets(secrets); renderVulns(vulns); }
+        if (e.type === 'triage') { secrets = e.secrets; renderSecrets(secrets); renderRisk(e.risk, secrets, vulns); }
+        if (e.type === 'plan') {
+          $('planCard').classList.toggle('hidden', !e.actions.length);
+          $('plan').innerHTML = e.actions.map((a) => `<div class="action ${a.priority}"><b>${a.priority} · ${esc(a.title)}</b> <span class="muted">${a.findingIds.join(', ')}</span><ol>${a.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>${a.codeFix ? `<pre>${esc(a.codeFix)}</pre>` : ''}</div>`).join('');
+        }
+        if (e.type === 'report') { reportMd = e.markdown; $('report').innerHTML = md(e.markdown); $('reportCard').classList.remove('hidden'); $('headline').textContent = e.headline; $('exec').textContent = e.executiveSummary; }
+        if (e.type === 'error') { $('err').textContent = e.message; $('err').classList.remove('hidden'); document.querySelectorAll('.agent.run').forEach((a) => a.className = 'agent error'); }
+      }
+    }
+  } catch (e) { $('err').textContent = 'Connection failed: ' + e.message; $('err').classList.remove('hidden'); }
+  $('go').disabled = false;
+};
+</script>
+</body>
+</html>

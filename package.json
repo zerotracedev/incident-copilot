@@ -1,0 +1,9 @@
+{
+  "name": "incident-copilot",
+  "version": "1.0.0",
+  "description": "Multi-agent security incident responder for GitHub repositories",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": { "dev": "node server.js", "test": "node --test test/*.test.mjs" }
+}
