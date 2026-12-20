@@ -80,7 +80,7 @@ test('orchestrator runs end to end with no LLM and no network', async () => {
   };
   const events = [];
   const hist = { commits: 3, blobsScanned: 4, secrets: [{ finding: { ruleId: 'generic-password', name: 'Hard-coded password', severity: 'HIGH', source: 'old/settings.py', line: 1, masked: 'Old-****', secret: 'Old-Leaked-Pass-77', context: 'password = "Old-****"' }, firstCommit: { oid: 'abcdef1234', date: '2026-01-01T00:00:00Z', author: 'dev', message: 'add settings' }, paths: ['old/settings.py'] }] };
-  await runIncident('demo/abc', (e) => events.push(e), { fetchFn, llmCall: async () => { throw new Error('offline'); }, investigateFn: async () => { throw new Error('offline'); }, historyFn: async () => hist });
+  await runIncident('demo/abc', (e) => events.push(e), { fetchFn, llmCall: async () => { throw new Error('offline'); }, investigateFn: async () => { throw new Error('offline'); }, historyFn: async () => hist, resolveFn: async () => 'HEAD' });
   const types = events.map((e) => e.type);
   for (const t of ['evidence', 'triage', 'plan', 'patch', 'report', 'done']) assert.ok(types.includes(t), t);
   const tri = events.find((e) => e.type === 'triage');
