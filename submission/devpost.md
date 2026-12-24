@@ -61,6 +61,6 @@ Everything here was built during the Zyrelyx submission window (December 2026).
 
 ## Try it
 - Live demo: https://incident-copilot-tau.vercel.app
-- Demo video: https://youtu.be/0TYS-PnhmYE
+- Demo video: https://youtu.be/WmgvYARpQeM
 - Source: https://github.com/zerotracedev/incident-copilot
 - Demo repo with planted fake leaks: https://github.com/zerotracedev/incident-demo-shop

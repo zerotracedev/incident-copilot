@@ -35,7 +35,7 @@ def main():
         length = max(b - a, dur(voice) + 0.8)
         out = f"build/scene{k}.mp4"
         run(["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", src, "-i", voice, "-filter_complex",
-             f"[0:v]{VF},tpad=stop_mode=clone:stop_duration=5[v];[1:a]adelay=250|250,apad,aresample=48000[a]",
+             f"[0:v]crop=1536:864:0:0,scale=1920:1080:flags=lanczos,unsharp=5:5:0.6,fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration=5[v];[1:a]adelay=250|250,apad,aresample=48000[a]",
              "-map", "[v]", "-map", "[a]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "fast", "-crf", "18",
              "-c:a", "aac", "-ac", "2", out])
         print(f"scene{k}: {dur(out):.1f}s (voice {dur(voice):.1f}s)")
