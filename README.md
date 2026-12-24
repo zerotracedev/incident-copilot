@@ -1,7 +1,5 @@
 # 🛡️ Incident Copilot
 
-[![test](https://github.com/zerotracedev/incident-copilot/actions/workflows/test.yml/badge.svg)](https://github.com/zerotracedev/incident-copilot/actions/workflows/test.yml)
-
 **Multi-agent incident response for leaked secrets and vulnerable dependencies in GitHub repositories.**
 
 Paste a public GitHub repo. Nine agents download it, scan the code **and its full git history**, check dependencies, investigate every candidate with tools, write a real patch, **verify the patch**, and produce an incident report, streaming every step live in about 20 seconds.
