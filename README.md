@@ -5,6 +5,7 @@
 Paste a public GitHub repo. Nine agents download it, scan the code **and its full git history**, check dependencies, investigate every candidate with tools, write a real patch, **verify the patch**, and produce an incident report, streaming every step live in about 20 seconds.
 
 - **Live demo:** https://incident-copilot-tau.vercel.app
+- **Mirror (Render, for networks that block vercel.app):** https://incident-copilot-cq3i.onrender.com. The free instance sleeps when idle, so the first load can take up to a minute.
 - **Demo video (2:40):** https://youtu.be/WmgvYARpQeM
 - **Demo repository with planted (fake) leaks:** https://github.com/zerotracedev/incident-demo-shop
 - **Architecture:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

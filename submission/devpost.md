@@ -61,6 +61,7 @@ Everything here was built during the Zyrelyx submission window (December 2026).
 
 ## Try it
 - Live demo: https://incident-copilot-tau.vercel.app
+- Mirror (Render, if vercel.app is blocked on your network; first load can take up to a minute): https://incident-copilot-cq3i.onrender.com
 - Demo video: https://youtu.be/WmgvYARpQeM
 - Source: https://github.com/zerotracedev/incident-copilot
 - Demo repo with planted fake leaks: https://github.com/zerotracedev/incident-demo-shop
