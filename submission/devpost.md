@@ -52,6 +52,13 @@ Agents work best as narrow specialists with typed inputs and outputs, and the sy
 ## What's next
 GitHub App mode (scan every push, open the fix PR automatically), private repos via OAuth, more ecosystems (Go, Maven, Cargo), and Slack/Jira hand-off of the action plan.
 
+## Credits and disclosure
+Everything here was built during the Zyrelyx submission window (December 2026).
+- `lib/scanner.js` (secret detectors) and `lib/deps.js` (OSV.dev lookup) started as code from our own SecGuard project (github.com/zerotracedev/secguard, also written in December 2026, MIT). Here they were extended with the `config-password` detector and raw-value capture for the vault. All agents, orchestration, prompts, the Investigator, History Detective, Fixer, Verifier, benchmark and UI are new for this entry.
+- Third-party components: [isomorphic-git](https://isomorphic-git.org) and [memfs](https://github.com/streamich/memfs) (MIT), the Google Gemini API, the OSV.dev API, Vercel Functions, Inter and JetBrains Mono fonts (OFL).
+- The benchmark cases in `bench/cases.mjs` were written and labelled by us. They are synthetic and meant to be reproduced with `node bench/run.mjs`; results vary slightly between runs, which is why we report the average of 3.
+- All credentials in the demo repo are fake.
+
 ## Try it
 - Live demo: https://incident-copilot-tau.vercel.app
 - Source: https://github.com/zerotracedev/incident-copilot
