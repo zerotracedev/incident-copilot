@@ -1,5 +1,7 @@
 # 🛡️ Incident Copilot
 
+[![test](https://github.com/zerotracedev/incident-copilot/actions/workflows/test.yml/badge.svg)](https://github.com/zerotracedev/incident-copilot/actions/workflows/test.yml)
+
 **Multi-agent incident response for leaked secrets and vulnerable dependencies in GitHub repositories.**
 
 Paste a public GitHub repo. Nine agents download it, scan the code **and its full git history**, check dependencies, investigate every candidate with tools, write a real patch, **verify the patch**, and produce an incident report, streaming every step live in about 20 seconds.
@@ -48,7 +50,9 @@ Secret scanners are noisy: most hits are test fixtures or docs examples, so real
 echo "GEMINI_API_KEY=your-key" > .env   # free key from aistudio.google.com
 npm run dev                             # http://localhost:3000
 npm test                                # 10 tests, no network or API key needed
+node scripts/trace.mjs https://github.com/zerotracedev/incident-demo-shop out.ndjson   # full run in the terminal, saves the agent trace
 ```
+A recorded trace of a real run, with every agent step and tool call, is in [docs/traces](docs/traces).
 Node 20+. Two dependencies: isomorphic-git and memfs (in-memory git history).
 
 ## Deploy
