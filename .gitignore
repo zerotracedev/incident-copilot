@@ -3,3 +3,6 @@ node_modules/
 .vercel/
 .vercel
 .env*
+submission/video/rec/
+submission/video/build/
+submission/video/*.mp4
