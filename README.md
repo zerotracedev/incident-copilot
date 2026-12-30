@@ -39,7 +39,7 @@ Secret scanners are noisy: most hits are test fixtures or docs examples, so real
 | Reporter | LLM | Markdown incident report with timeline and verified numbers |
 
 ## Guardrails
-- **Secrets never reach the model.** Raw values live only in a server-side vault map. LLMs and tools see masked values and redacted lines; the diff shown to users is redacted too. Tests assert no raw secret appears in any streamed event.
+- **Secrets never reach the model.** Raw values live only in a server-side vault map. LLMs and tools see masked values and redacted lines; the diff shown to users is redacted too. As a last line of defence every outgoing event is scrubbed against the vault, so a model that quotes a value (for example the well-known AWS example key) cannot put it on screen. Tests assert no raw secret appears in any streamed event.
 - **Structured, validated outputs.** JSON schemas / typed function calls; enums clamped, unknown finding IDs dropped, missing verdicts fall back to rules.
 - **Failure handling.** Timeouts, exponential backoff with jitter on 429/5xx, model fallback chain, bounded agent loop (8 steps, then forced `submit_verdicts`), deterministic fallback for every LLM step, time budget for history. A run always completes.
 - **Abuse limits.** Repo size cap, file caps, history depth cap, per-IP rate limit.
@@ -48,7 +48,7 @@ Secret scanners are noisy: most hits are test fixtures or docs examples, so real
 ```bash
 echo "GEMINI_API_KEY=your-key" > .env   # free key from aistudio.google.com
 npm run dev                             # http://localhost:3000
-npm test                                # 10 tests, no network or API key needed
+npm test                                # 11 tests, no network or API key needed
 node scripts/trace.mjs https://github.com/zerotracedev/incident-demo-shop out.ndjson   # full run in the terminal, saves the agent trace
 ```
 A recorded trace of a real run, with every agent step and tool call, is in [docs/traces](docs/traces).

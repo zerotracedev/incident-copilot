@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { parseRepoUrl, readTar } from '../lib/repo.js';
-import { huntSecrets, triage, remediate, riskScore, runIncident, mergeHistory } from '../lib/agents.js';
+import { huntSecrets, triage, remediate, riskScore, runIncident, mergeHistory, scrubSecrets } from '../lib/agents.js';
 import { buildPatch, verifyPatch, rewriteLine } from '../lib/fixer.js';
 import { makeTools } from '../lib/investigator.js';
 
@@ -127,4 +127,17 @@ test('mergeHistory links HEAD secrets to the commit that introduced them', () =>
   const merged = mergeHistory(s, { secrets: [{ finding: { ...s[0], secret: raw }, firstCommit: { oid: '1234567890', date: '2026-01-01T00:00:00Z', author: 'a', message: 'm' }, paths: ['a.js'] }] }, vault, Date.parse('2026-01-11T00:00:00Z'));
   assert.equal(merged.length, s.length);
   assert.equal(merged[0].history.daysExposed, 10);
+});
+
+test('raw secrets quoted by a model are masked before they are emitted', async () => {
+  const tgz = gzipSync(tar(FILES));
+  const fetchFn = async (url) => url.includes('codeload') ? new Response(tgz) : new Response('{}', { status: 503 });
+  const events = [];
+  const investigateFn = async ({ findings }) => ({ steps: 1, model: 'mock', items: findings.map((f) => ({ id: f.id, verdict: 'real', severity: 'HIGH', confidence: 1, reason: `The value ${AWS} and S3cr3tPassw0rd are production credentials.` })) });
+  const llmCall = async () => ({ data: { headline: `Leak of ${AWS}`, executiveSummary: 'S3cr3tPassw0rd leaked', markdown: `key ${AWS}`, actions: [] }, meta: { model: 'mock', ms: 1 } });
+  await runIncident('demo/abc', (e) => events.push(e), { fetchFn, llmCall, investigateFn, historyFn: async () => ({ commits: 0, blobsScanned: 0, secrets: [] }), resolveFn: async () => 'HEAD' });
+  const json = JSON.stringify(events);
+  assert.ok(!json.includes(AWS) && !json.includes('S3cr3tPassw0rd'), 'model text must not carry raw secrets');
+  assert.ok(json.includes('AKIA****'), 'the masked form is shown instead');
+  assert.deepEqual(scrubSecrets({ a: 'x "q\\"' }, new Map([['S1', 'nothing-here']])), { a: 'x "q\\"' });
 });
